@@ -156,6 +156,8 @@ export function installOwnerNavigation({isOwner, selectManagementTab, hasPending
   });
   for (const container of [navigation, document.getElementById('admGeralMais'), document.getElementById('admGeralParametros'), financeLinks]) {
     container.addEventListener('click', event => {
+      const action = event.target.closest('[data-param-action]');
+      if (action && isOwner()) { document.getElementById(action.dataset.paramAction)?.click(); return; }
       const target = event.target.closest('[data-adm-geral-route]');
       if (target) navigate(target.dataset.admGeralRoute);
     });

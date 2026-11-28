@@ -1,7 +1,7 @@
 // Run tools/update-service-worker.py after changing the application shell or its static resources.
 const VERSION = '31-15-r12';
 // BEGIN GENERATED ASSETS
-const REVISION = '840b244466c1a916';
+const REVISION = '7f8e173c427bc386';
 const ASSETS = {
   "apple-touch-icon.png": "ebeb4909f82d186b93e285f1b152c675306314556f4806805652ec132573fd4d",
   "assets/images/conta-veiculo.svg": "0b9ee58834f467e40ac71c0b4ce1e94328d42a92ada9972d65780760f4396a3f",
@@ -28,7 +28,7 @@ const ASSETS = {
   "assets/vendor/libphonenumber.js": "89629e0d251e40a316d40bb28fb56704ae562f4c0eb3a068a944b86043985b13",
   "icon-192.png": "90dff60e5d6654704b571373f1e41300b2084c80880092c24706ed77900943c0",
   "icon-512.png": "eac765375bacc6c411ec737cf0e8b466d9d32013e0c3b9ee7b47863c8ac13f56",
-  "index.html": "c8c7cdb6c208257c87100cfe8271849a7f4971f8e67303308ca734030e6a1ccb",
+  "index.html": "ad3e76f2c7feed6e914588061025a3e61f7bcfe392fe7f7e0ad12d085a798597",
   "manifest.webmanifest": "bf0e36f2ede6ba0b2bd69b7f5a1915f285e10a9f7e4f2fab64d934ebe46dd0e2",
   "src/core/application-legacy.js": "b3935c83a32da821cecbee2353cc5454a071dffe9db482d5fae115df6135067e",
   "src/core/auth/session.js": "7db7bb665602eb0db7528757bbc1cc529a8bf22fa9e3d3893fdd05d6c62b3aee",
@@ -57,7 +57,7 @@ const ASSETS = {
   "src/modules/admin/owner-dispatch-route.js": "60ebf4111868652e06d14fbca93aa70351868998aa8234c4b346e779b0581807",
   "src/modules/admin/owner-dispatch-values.js": "608e487fac7425645a3f4c09421e43440cb0e7c11f79ee847e94f5768cb8d0f1",
   "src/modules/admin/owner-dispatch-view.js": "f866b73c2ad1efaf6869b10efc2e497a165344bd92f423a7c889e573affc5524",
-  "src/modules/admin/owner-navigation.js": "14325546bc7f2f339657b267560548fdf98a4d88474a72ddc03cd24fa50435ea",
+  "src/modules/admin/owner-navigation.js": "eff07f93dc9f14454e4a1e4bc526e565fa8cb70014fa86822cc0c831dfc8c6a8",
   "src/modules/admin/owner-operations.js": "f319bf48b1a53697864df990d51563f9bf5e3fe2987422f34336e6a7060d7a7d",
   "src/modules/admin/owner-period.js": "5624ff319d01e8a7cee37df5e632b2e2d30e9d31d352626082f976b76ca510c0",
   "src/modules/admin/owner-viewport.js": "e7f6c5e636860410ca8361d28c79fa8fa22cd4be0672840c6f18ba22501162a0",
@@ -70,7 +70,7 @@ const ASSETS = {
   "src/shared/components/interface-icons.js": "d193eeaa7cb60af95dc616d3e3e7364db79a3aadd4c2de618d1783e65312099a",
   "src/shared/components/photo-overlay.js": "2cbc088beffe0b6861efe0d1c2237d57abd5492784452bb42ab45fc03bc80501",
   "src/styles/account-layout.css": "d847749b20daca2a1eadb42df80239b0b63e80ef6972dc498f7637878c3305a3",
-  "src/styles/adm-geral-layout.css": "d6591ea9ad50833abf1a263d3ae2244146175136c210e3cd14448de1c748a352",
+  "src/styles/adm-geral-layout.css": "2628f56b2ac4f8cfc7235f04c4ecc4d5ab596af57d1c3abf9bde394da80f952d",
   "src/styles/adm-geral-operations.css": "d7b4f3dd8a4d961020be8d0e43fd91a3dda4e0f72e170c743253eeb9febc7d2d",
   "src/styles/application.css": "c942d81209b71eaa63d503289ac8a66a4a4784ee706dabc166211dc5b767ed8f",
   "src/styles/client-layout.css": "2ac165c0dd1ccbcaac8c0c5367a502fc9b2fe086dfc4bbc1bb2f9b818525e179",

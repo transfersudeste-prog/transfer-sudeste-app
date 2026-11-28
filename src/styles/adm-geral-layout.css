@@ -302,3 +302,13 @@ html:not([data-adm-geral-layout="parametros"]) #admGeralParametros {display:none
 #companyGeneralForm input {width:100%;min-width:0;box-sizing:border-box;margin:0 0 6px;}
 #companyGeneralForm label {margin:0;}
 #companyGeneralForm button {margin-top:12px;}
+
+/* General settings: same heading and spacing as Parameters. */
+.adm-general-heading:has(> [hidden]):not(:has(> :not([hidden]))) {display:none;}
+#administracao[data-adm-geral-section="configuracoes"] .adm-general-heading {display:flex;align-items:center;gap:12px;margin:0 0 16px;}
+#administracao[data-adm-geral-section="configuracoes"] #admGeralBack {display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;margin:0;padding:0;}
+#administracao[data-adm-geral-section="configuracoes"] #admGeralBack svg {width:24px;height:24px;}
+#administracao[data-adm-geral-section="configuracoes"] .adm-legacy-back-label {display:none;}
+#administracao[data-adm-geral-section="configuracoes"] #admGeralSettingsTitle {font-size:1.65rem;line-height:1.15;margin:0;min-width:0;}
+#administracao[data-adm-geral-section="configuracoes"] > .ts-dashboard {display:none!important;}
+#administracao[data-adm-geral-section="configuracoes"] #v292Settings {margin-top:0;}
