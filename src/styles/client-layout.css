@@ -743,3 +743,13 @@ body { background: var(--ts-bg); }
 @media (min-width: 560px) {
   .client-booking-result { padding-inline: 20px; }
 }
+
+/* Avoid clipping native select labels and text fields at mobile font sizes. */
+#ts315Form .wstep :is(select,input:not([type=checkbox],[type=radio],[type=hidden],[type=range],[type=file])):not(.client-counter input,.client-datetime input) {
+  box-sizing:border-box;
+  height:auto !important;
+  min-height:48px !important;
+  line-height:1.4 !important;
+  padding-block:10px !important;
+}
+#ts315Form .wstep select {padding-inline-end:34px !important;}

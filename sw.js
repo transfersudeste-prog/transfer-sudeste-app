@@ -1,7 +1,7 @@
 // Run tools/update-service-worker.py after changing the application shell or its static resources.
 const VERSION = '31-15-r12';
 // BEGIN GENERATED ASSETS
-const REVISION = '6b447137a4e04f70';
+const REVISION = '1fdd29d5825109ae';
 const ASSETS = {
   "apple-touch-icon.png": "ebeb4909f82d186b93e285f1b152c675306314556f4806805652ec132573fd4d",
   "assets/images/conta-veiculo.svg": "0b9ee58834f467e40ac71c0b4ce1e94328d42a92ada9972d65780760f4396a3f",
@@ -70,10 +70,10 @@ const ASSETS = {
   "src/shared/components/interface-icons.js": "436e21ba03f47fe2ed1499cffda66db04e949f648d916afa50f8db15f83d67d2",
   "src/shared/components/photo-overlay.js": "2cbc088beffe0b6861efe0d1c2237d57abd5492784452bb42ab45fc03bc80501",
   "src/styles/account-layout.css": "d847749b20daca2a1eadb42df80239b0b63e80ef6972dc498f7637878c3305a3",
-  "src/styles/adm-geral-layout.css": "6e847acf28ad277154c2adb32bcb0a996ef674de40ed3e84d5a519d5a77d5c46",
+  "src/styles/adm-geral-layout.css": "996c6d45f37509d53dfca1b4aa2b304fb7613e560be417d8a6882b1559983dde",
   "src/styles/adm-geral-operations.css": "4936597e45f753a80e5f416c9f6bf376871408b32a7212d92923841a892b4903",
   "src/styles/application.css": "c942d81209b71eaa63d503289ac8a66a4a4784ee706dabc166211dc5b767ed8f",
-  "src/styles/client-layout.css": "4651a60707006aa9ea41941205930cf1faeb1f655c03ac199ed9ec956ba0eecd",
+  "src/styles/client-layout.css": "2ac165c0dd1ccbcaac8c0c5367a502fc9b2fe086dfc4bbc1bb2f9b818525e179",
   "src/styles/driver-layout.css": "229e9d6a14fb3b63bcc6f1758f922d4926a68eabc5165ccbba34fc08df5326fd"
 };
 // END GENERATED ASSETS

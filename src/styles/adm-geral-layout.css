@@ -260,3 +260,28 @@ html[data-adm-geral-layout][data-adm-geral-keyboard] :is(#ts315Dialog, .adm-gera
 #ownerDispatch .owner-commission strong {font-size:1.05rem;}
 #ownerDispatch .client-review-heading button {width:40px;display:grid;place-items:center;}
 #ownerDispatch .client-wizard-row strong {min-width:0;overflow-wrap:anywhere;}
+
+/* Field sizing: reserve a full text line plus vertical padding on mobile WebKit. */
+#ownerDispatch .wstep :is(select,input:not([type=checkbox],[type=radio],[type=hidden],[type=range],[type=file])):not(.client-counter input,.client-datetime input) {
+  box-sizing: border-box;
+  height: auto !important;
+  min-height: 48px !important;
+  line-height: 1.4 !important;
+  padding-block: 10px !important;
+}
+#ownerDispatch .wstep select {
+  padding-inline-start: 13px !important;
+  padding-inline-end: 34px !important;
+  background-position: right 10px center !important;
+  background-size: 18px !important;
+}
+#ownerDispatch .owner-party-phone {grid-template-columns: minmax(124px, 36%) minmax(0,1fr);}
+#ownerDispatch .owner-party-phone select {
+  padding-inline-start: 8px !important;
+  padding-inline-end: 26px !important;
+  background-position: right 5px center !important;
+  background-size: 16px !important;
+}
+#ownerDispatch .owner-search-line button {height:48px;min-height:48px;}
+#ownerDispatch .client-datetime {min-height:48px;}
+#ownerDispatch .wstep textarea {line-height:1.4;min-height:80px !important;height:auto !important;}
