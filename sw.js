@@ -1,7 +1,7 @@
 // Run tools/update-service-worker.py after changing the application shell or its static resources.
 const VERSION = '31-15-r12';
 // BEGIN GENERATED ASSETS
-const REVISION = '88c094d4ccf74c6c';
+const REVISION = 'aee8d808fa1762d7';
 const ASSETS = {
   "apple-touch-icon.png": "ebeb4909f82d186b93e285f1b152c675306314556f4806805652ec132573fd4d",
   "assets/images/conta-veiculo.svg": "0b9ee58834f467e40ac71c0b4ce1e94328d42a92ada9972d65780760f4396a3f",
@@ -28,10 +28,10 @@ const ASSETS = {
   "assets/vendor/libphonenumber.js": "89629e0d251e40a316d40bb28fb56704ae562f4c0eb3a068a944b86043985b13",
   "icon-192.png": "90dff60e5d6654704b571373f1e41300b2084c80880092c24706ed77900943c0",
   "icon-512.png": "eac765375bacc6c411ec737cf0e8b466d9d32013e0c3b9ee7b47863c8ac13f56",
-  "index.html": "0baf79d0c16bd2b21f0edc85ae034fcadce0c1cc0b73781bf7e971da6b7419ca",
+  "index.html": "a7a711a9b1a459cf8e3f38a83f7d0e7ce3bcab3f54070f13d2ad35c60b674cd7",
   "manifest.webmanifest": "bf0e36f2ede6ba0b2bd69b7f5a1915f285e10a9f7e4f2fab64d934ebe46dd0e2",
-  "src/core/application-legacy.js": "a52478e1262b7e7b379ec6893e793ff900161bc53c3491290969cba8dd513bb2",
-  "src/core/auth/session.js": "1e262ff28ef6eb363f0b6969195d4230dcc73e2a377afbc01eb5538d05df5135",
+  "src/core/application-legacy.js": "a5ba9af0522627778b7c0e53a719bb0515fc93c28f521a6ebf93dc87d93ae8ca",
+  "src/core/auth/session.js": "7db7bb665602eb0db7528757bbc1cc529a8bf22fa9e3d3893fdd05d6c62b3aee",
   "src/core/controls/confirm-delete.js": "46b251acdcb0b0ab9b72e5bdb869f6cc2c254e129996cffd3e6754d4f1af746d",
   "src/core/features.js": "fe251c7cb7f0877a9737a834914790d7e8d896c76404ebcc72c77c90aaacd205",
   "src/core/permissions/resolve-area.js": "35429dc13c05537ef9853dc721787896d8f6e447bfabd2f58fffd656a066e900",
@@ -58,7 +58,7 @@ const ASSETS = {
   "src/modules/admin/owner-dispatch-values.js": "608e487fac7425645a3f4c09421e43440cb0e7c11f79ee847e94f5768cb8d0f1",
   "src/modules/admin/owner-dispatch-view.js": "f866b73c2ad1efaf6869b10efc2e497a165344bd92f423a7c889e573affc5524",
   "src/modules/admin/owner-navigation.js": "74b28406feb3e6eb7d798aec935047b1890c90f337d65c1d2e934ad0ce958135",
-  "src/modules/admin/owner-operations.js": "186082f6918d3acab67830467b7d62cf2bc178d322aeba06e202266b59f7695d",
+  "src/modules/admin/owner-operations.js": "5a33a23bb2603225f6a1b9c5969580479f5c1ed1cb1532d78ba8194b5b35ac89",
   "src/modules/admin/owner-period.js": "5624ff319d01e8a7cee37df5e632b2e2d30e9d31d352626082f976b76ca510c0",
   "src/modules/admin/owner-viewport.js": "e7f6c5e636860410ca8361d28c79fa8fa22cd4be0672840c6f18ba22501162a0",
   "src/modules/client/index.js": "cd20a25fee68151af6214a66b91900fb19293521b149a3768deb93889895e247",
@@ -67,11 +67,11 @@ const ASSETS = {
   "src/modules/driver/index.js": "1812a70884e398c742c68b2753f04684162b5eec2f264dc87178f91115603015",
   "src/shared/components/account-profile.js": "364b93452ac545d49c29ea10906c5a14a2e36eb1f14f6f46620f819b729d7a8e",
   "src/shared/components/dialog-dismiss.js": "f15869eaf7ebf658373ce329214f03662273f1626b7be65d67d87273a1f9dd39",
-  "src/shared/components/interface-icons.js": "4d4f8c4156a46abc49aa110848d82e10e1e219b784b58ad969c837ba57b5f4bf",
+  "src/shared/components/interface-icons.js": "d193eeaa7cb60af95dc616d3e3e7364db79a3aadd4c2de618d1783e65312099a",
   "src/shared/components/photo-overlay.js": "2cbc088beffe0b6861efe0d1c2237d57abd5492784452bb42ab45fc03bc80501",
   "src/styles/account-layout.css": "d847749b20daca2a1eadb42df80239b0b63e80ef6972dc498f7637878c3305a3",
   "src/styles/adm-geral-layout.css": "996c6d45f37509d53dfca1b4aa2b304fb7613e560be417d8a6882b1559983dde",
-  "src/styles/adm-geral-operations.css": "af6f9d50c055d3bc88b81182193e8c87c01e29500684ffc807ab2987bd532145",
+  "src/styles/adm-geral-operations.css": "7b725fe9aaee5748e82be49b02baac59a46298ee3a42f2a2a44c6a701819d007",
   "src/styles/application.css": "c942d81209b71eaa63d503289ac8a66a4a4784ee706dabc166211dc5b767ed8f",
   "src/styles/client-layout.css": "2ac165c0dd1ccbcaac8c0c5367a502fc9b2fe086dfc4bbc1bb2f9b818525e179",
   "src/styles/driver-layout.css": "229e9d6a14fb3b63bcc6f1758f922d4926a68eabc5165ccbba34fc08df5326fd"

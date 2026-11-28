@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="./src/styles/driver-layout.css">
 <link rel="stylesheet" href="./src/styles/adm-geral-layout.css">
 <link rel="stylesheet" href="./src/styles/adm-geral-operations.css">
-</head><body><div class="app"><header class="top"><div><div class="brand"><img class="driver-brand-mark" src="apple-touch-icon.png" alt=""><svg class="brand-logo" viewBox="0 0 28 28" fill="currentColor" aria-hidden="true"><path d="M1 2h6l9 12-9 12H1l9-12zM12 2h6l9 12-9 12h-6l9-12z"/></svg><span>TRANSFER SUDESTE</span></div><div class="tag">TRANSPORTE EXCLUSIVO</div></div><button class="install" id="accountButton" type="button" aria-controls="conta" aria-expanded="false">Entrar</button></header><section class="view active" id="home">
+</head><body><div class="app"><header class="top"><div><div class="brand"><img class="driver-brand-mark" src="apple-touch-icon.png" alt=""><svg class="brand-logo" viewBox="0 0 28 28" fill="currentColor" aria-hidden="true"><path d="M1 2h6l9 12-9 12H1l9-12zM12 2h6l9 12-9 12h-6l9-12z"/></svg><span>TRANSFER SUDESTE</span></div><div class="tag">TRANSPORTE EXCLUSIVO</div></div><button type="button" id="admOpsBell" aria-label="Alertas operacionais" hidden><span data-interface-icon="bell"></span><span id="admOpsUnread" hidden></span></button><button class="install" id="accountButton" type="button" aria-controls="conta" aria-expanded="false">Entrar</button></header><section class="view active" id="home">
 
 <div class="card wizard-card" id="wizardCard"><div class="line"><b id="stepLabel">Etapa 1 de 4</b><span id="stepName">Serviço</span></div><div class="wizard-progress" id="progress"><i class="done"></i><i></i><i></i><i></i></div>
 <div class="wstep active" data-step="0"><h2 class="step-title">Como podemos ajudar?</h2><p class="step-sub">Escolha o serviço desejado. As modalidades em preparação estão temporariamente indisponíveis.</p>
@@ -72,25 +72,6 @@
    <div class="adm-ops-content">
     <section id="admOpsHero" class="adm-geral-card adm-ops-hero" aria-label="Faturamento"></section>
     <section id="admOpsQuick" class="adm-ops-grid adm-ops-quick" aria-label="Indicadores prioritários"></section>
-    <section class="adm-geral-card adm-ops-alerts" aria-labelledby="admOpsAlertsHeading">
-     <div class="adm-ops-item-head">
-      <h2 id="admOpsAlertsHeading">Alertas operacionais</h2>
-      <span id="admOpsAlertCount" class="adm-ops-tag" hidden></span>
-     </div>
-     <div id="admOpsAlerts" class="adm-ops-list"></div>
-     <button type="button" class="adm-ops-inline" data-adm-drill="alerts" hidden>Ver todos os alertas</button>
-     <details class="adm-ops-coverage">
-      <summary>Cobertura dos alertas</summary>
-      <p>O cadastro atual ainda não informa vencimento de documentos nem distingue suspensão de desativação. O prazo de repasse depende de registro no financeiro. Conflitos consideram embarques simultâneos e serviços com duração registrada.<span id="admOpsAlertWindow"></span><span id="admOpsNotificationCoverage"></span></p>
-     </details>
-    </section>
-    <section class="adm-ops-upcoming" aria-labelledby="admOpsUpcomingHeading">
-     <div class="adm-ops-item-head">
-      <h2 id="admOpsUpcomingHeading">Próximos embarques</h2>
-      <button type="button" class="adm-ops-inline" data-adm-drill="upcoming" aria-label="Ver todos os embarques" hidden>Ver todos ›</button>
-     </div>
-     <div id="admOpsUpcoming" class="adm-ops-list"></div>
-    </section>
     <details id="admOpsMore" class="adm-geral-card adm-ops-more-indicators">
      <summary>Demais indicadores</summary>
      <section class="adm-ops-financial" aria-labelledby="admOpsFinancialHeading">
@@ -358,7 +339,7 @@
  <button type="button" data-adm-geral-route="admGeralFinanceiro"><span data-interface-icon="wallet" aria-hidden="true"></span>Financeiro</button>
  <button type="button" data-adm-geral-route="admGeralMais"><span data-interface-icon="menu" aria-hidden="true"></span>Mais</button>
 </nav>
-<template id="admOpsResultsTemplate">
+<dialog id="admOpsAlertDialog" class="adm-geral-dialog" aria-labelledby="admOpsAlertTitle"><header class="adm-ops-alert-header"><button type="button" class="adm-geral-button" id="admOpsAlertClose" aria-label="Voltar"><span data-interface-icon="back"></span></button><h2 id="admOpsAlertTitle">Alertas operacionais</h2></header><p id="admOpsAlertStatus" role="status"></p><div id="admOpsAlertItems" class="adm-ops-list"></div></dialog><template id="admOpsResultsTemplate">
  <section class="adm-ops-results" aria-labelledby="admOpsResultsTitle">
   <header class="adm-ops-result-header">
    <button type="button" class="adm-geral-button" data-adm-results-action="back" aria-label="Voltar à visão geral"></button>

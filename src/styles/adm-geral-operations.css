@@ -229,3 +229,20 @@ html[data-adm-geral-results="financeiro"] #financeiro > :is(#admGeralFinanceLink
 .adm-ops-results [data-adm-results-status] { color:var(--adm-muted); font-size:.8rem; }
 .adm-ops-results .adm-ops-list > .adm-ops-note { padding:24px 16px; text-align:center; border:1px solid var(--adm-border); border-radius:15px; background:var(--adm-card); }
 html[data-adm-geral-results="financeiro"] #financeiro > h1 { display:none; }
+/* Owner notification center and centered icon controls. */
+#admOpsRefresh,.adm-ops-period [data-adm-period=custom],.adm-ops-result-header button,#admOpsAlertClose {display:grid;place-items:center;padding:0;line-height:1;}
+#admOpsRefresh span,.adm-ops-period [data-adm-period=custom] span,.adm-ops-result-header button span,#admOpsAlertClose span,#admOpsBell > span:first-child {display:grid;place-items:center;line-height:1;}
+#admOpsRefresh svg,.adm-ops-result-header button svg {width:22px;height:22px;stroke-width:2;}
+.adm-ops-available {align-content:space-between;}
+#admOpsBell[hidden],#admOpsUnread[hidden],html:not([data-adm-geral-session]) #admOpsBell {display:none!important;}
+html[data-adm-geral-session] .app .top {grid-template-columns:minmax(0,1fr) 38px auto!important;gap:6px!important;}
+html[data-adm-geral-session] .app .top #accountButton {grid-column:3!important;}
+html[data-adm-geral-session] .app .top .brand span {font-size:clamp(9px,2.8vw,14px);letter-spacing:.075em;}
+html[data-adm-geral-session] .app .top .tag {font-size:clamp(7px,1.7vw,10px)!important;letter-spacing:.12em;}
+#admOpsBell {grid-column:2;grid-row:1;position:relative;display:grid;place-items:center;width:38px;height:38px;padding:0;margin:0;border:1px solid #574a36;border-radius:10px;background:#201d17;color:#cfad68;}
+#admOpsBell svg {width:22px;height:22px;}
+#admOpsUnread {position:absolute;right:-4px;top:-5px;min-width:17px;height:17px;padding:0 3px;display:grid;place-items:center;background:#c62828;color:white;border-radius:99px;font-size:10px;font-weight:800;line-height:1;border:1px solid #0b0b0b;}
+#admOpsAlertDialog {width:min(calc(100% - 28px),540px);max-height:85dvh;overflow:auto;}
+.adm-ops-alert-header {display:flex;align-items:center;gap:12px;margin-bottom:16px;}
+#admOpsAlertClose {width:44px;height:44px;flex:none;}
+#admOpsAlertDialog .adm-ops-icon svg {width:20px;height:20px;color:#cfad68;}

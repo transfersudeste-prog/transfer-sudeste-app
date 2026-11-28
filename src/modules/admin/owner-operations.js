@@ -38,7 +38,7 @@ const heroKeys = ['gross', 'forecast'];
 const quickKeys = ['today', 'unassigned', 'available', 'ongoing'];
 const quickLabels = {
   today: ['Reservas de hoje', 'Serviços agendados'], unassigned: ['Sem motorista', 'Aguardando designação no período'],
-  available: ['Disponíveis', 'Motoristas · agora'], ongoing: ['Em atendimento', 'Serviços ativos · agora']
+  available: ['Motoristas disponíveis', ''], ongoing: ['Em atendimento', 'Serviços ativos · agora']
 };
 export function isBookingId(id) {
   return typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
@@ -172,7 +172,7 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
       const [visibleLabel, visibleHint] = quickLabels[key] || [label, hint];
       const text = element('small', visibleHint);
       const name = element('span', visibleLabel);
-      card.append(name, value, text, icon('right'));
+      card.append(name, value); if (key !== 'available') card.append(text); card.append(icon('right')); if (key === 'available') card.classList.add('adm-ops-available');
       metrics.set(key, {card, name, value, text, label, hint: visibleHint, financial: group === 'financial'});
       if (!heroKeys.includes(key) && !quickKeys.includes(key)) captions[group].append(card);
     }
@@ -211,8 +211,9 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
   function renderMetrics(data) {
     for (const [key, tile] of metrics) {
       const metric = data?.metrics[key];
-      tile.value.textContent = metric ? displayMetric(metric.value, tile.financial) : '—';
-      tile.value.toggleAttribute('data-unavailable', metric?.value === null);
+      tile.value.textContent = metric ? displayMetric(key === 'available' && metric.value == null ? metric.observed : metric.value, tile.financial) : '—';
+      if (key === 'available') tile.card.title = metric?.value == null ? 'Motoristas disponíveis identificados na fila; cobertura parcial.' : 'Motoristas disponíveis';
+      tile.value.toggleAttribute('data-unavailable', metric?.value === null && !(key === 'available' && Number.isFinite(metric.observed))); 
       tile.card.disabled = !metric;
       const missing = tile.financial && metric?.missing;
       const partialDrivers = drivers.includes(key) && metric?.value === null && Number.isFinite(metric?.observed)
@@ -229,21 +230,70 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
 
   function renderSnapshot(data) {
     renderMetrics(data);
-    renderList(byId('admOpsAlerts'), data?.alerts, alertCard, data ? (data.coverage?.notificationFailures === false ? 'Nenhum alerta nas fontes disponíveis.' : 'Nenhum alerta identificado.') : '');
-    renderList(byId('admOpsUpcoming'), data?.upcoming, row => bookingCard(row, statusLabel, false),
-      data ? 'Nenhum embarque futuro.' : '');
-    overview.querySelector('[data-adm-drill=alerts]').hidden = !(data?.alertCount > 5);
-    overview.querySelector('[data-adm-drill=upcoming]').hidden = !(data?.upcomingCount > 0);
-    const alertCount = byId('admOpsAlertCount');
-    alertCount.hidden = !data;
-    alertCount.textContent = data ? count.format(data.alertCount) : '';
     byId('admOpsAvailability').textContent = data?.coverage?.unknownDrivers
       ? `${count.format(data.coverage.unknownDrivers)} sem sinal de disponibilidade fora da fila.` : '';
-    byId('admOpsAlertWindow').textContent = Number.isFinite(data?.coverage?.departureMinutes)
-      ? ` Embarque próximo usa como referência os próximos ${count.format(data.coverage.departureMinutes)} minutos.` : '';
-    byId('admOpsNotificationCoverage').textContent = data?.coverage?.notificationFailures === false
-      ? ' O registro de falhas de notificação ainda está indisponível neste ambiente.' : '';
   }
+
+  const bell = byId('admOpsBell'), badge = byId('admOpsUnread'), alertDialog = byId('admOpsAlertDialog');
+  const seen = new Set();
+  let alertBusy = false, alertGeneration = 0;
+  const alertKey = row => JSON.stringify([row.code,row.id,row.date,row.time,row.driver,row.severity]);
+  let alertRows = [];
+  function showUnread() {
+    const unread = alertRows.filter(row => !seen.has(alertKey(row))).length;
+    badge.hidden = !unread;
+    badge.textContent = unread > 99 ? '99+' : String(unread);
+    bell.setAttribute('aria-label', `Alertas operacionais${unread ? `, ${unread} não lidos` : ''}`);
+  }
+  async function syncRead(rows, mark, generation) {
+    const session = await current();
+    if (!session || !isOwner() || generation !== alertGeneration) return;
+    const keys = [...new Set(rows.map(alertKey))];
+    if (!keys.length) return;
+    const result = await request('/rest/v1/rpc/ts_owner_alert_reads', {
+      method:'POST', headers:{Authorization:'Bearer '+session.access_token},
+      body:JSON.stringify({p_keys:keys,p_mark:mark})
+    });
+    if (generation !== alertGeneration || !isOwner()) return;
+    for (const key of result || []) seen.add(key);
+    showUnread();
+  }
+  async function refreshAlerts() {
+    if (!isOwner() || document.hidden || alertBusy) return;
+    bell.hidden = false;
+    alertBusy = true;
+    const generation = alertGeneration;
+    try {
+      const base = await query({p_period:'today'});
+      const rows = [];
+      for (let offset=0; offset < Number(base.alertCount || 0);) {
+        const page = await query({p_period:'custom',p_start:base.start,p_end:base.end,p_indicator:'alerts',p_offset:offset});
+        if (!Array.isArray(page.items) || !page.items.length) break;
+        rows.push(...page.items);
+        offset += page.pageSize || page.items.length;
+        if (offset >= page.total) break;
+      }
+      if (generation !== alertGeneration || !isOwner()) return;
+      alertRows = rows;
+      if (alertDialog.open) rows.forEach(row => seen.add(alertKey(row)));
+      await syncRead(rows, alertDialog.open, generation);
+      if (generation !== alertGeneration || !isOwner()) return;
+      showUnread();
+      renderList(byId('admOpsAlertItems'), rows, alertCard, 'Nenhum alerta identificado nas fontes disponíveis.');
+      byId('admOpsAlertStatus').textContent = '';
+    } catch (error) {
+      if (generation === alertGeneration && isOwner()) byId('admOpsAlertStatus').textContent = failureText(error);
+    } finally { alertBusy = false; }
+  }
+  bell.addEventListener('click', () => {
+    if (!isOwner()) return;
+    alertRows.forEach(row => seen.add(alertKey(row))); showUnread();
+    alertDialog.showModal();
+    void syncRead(alertRows,true,alertGeneration).catch(error => { byId('admOpsAlertStatus').textContent = failureText(error); });
+    void refreshAlerts();
+  });
+  byId('admOpsAlertClose').addEventListener('click', () => alertDialog.close());
+  alertDialog.addEventListener('click', event => { if (event.target.closest('[data-adm-booking]')) alertDialog.close(); });
 
   async function query(params, signal) {
     const session = await current();
@@ -392,6 +442,7 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
     detailStatus.hidden = true;
     clearTimeout(detailTimer);
     route = next;
+    if (isOwner()) { bell.hidden = false; void refreshAlerts(); }
     removeResults();
     if (!route) return;
     if (drill?.section === route) {
@@ -439,12 +490,14 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
   }
 
   function refreshSoon() {
-    if (document.hidden || !isOwner() || (route !== 'inicio' && (!drill || drill.section !== route))) return;
+    if (!isOwner() || document.hidden) return;
     clearTimeout(updateTimer);
-    updateTimer = setTimeout(() => {
-      if (drill) void loadResults(true);
-      else void loadSnapshot(true);
-    }, 250);
+    updateTimer = setTimeout(refreshAlerts, 250);
+  }
+  function refreshDashboard() {
+    if (document.hidden || !isOwner()) return;
+    if (drill) void loadResults(true);
+    else void loadSnapshot(true);
   }
 
   for (const control of periodButtons) control.addEventListener('click', () => {
@@ -497,12 +550,15 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
   });
   document.addEventListener('visibilitychange', refreshSoon);
   window.addEventListener('online', refreshSoon);
-  setInterval(refreshSoon, 30_000);
+  setInterval(refreshDashboard, 600_000);
+  setInterval(refreshAlerts, 15_000);
   return {
     setRoute,
     refreshSoon,
     reset() {
       setRoute(null);
+      alertGeneration++; bell.hidden = true; badge.hidden = true; seen.clear(); alertRows = [];
+      if (alertDialog.open) alertDialog.close();
       drill = null;
       snapshot = null;
       appliedRange = null;

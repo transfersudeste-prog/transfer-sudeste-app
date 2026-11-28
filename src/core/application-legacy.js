@@ -554,6 +554,17 @@ void (async()=>{
  if(document.querySelector('#tsRoleAccess.active'))openAccountArea(role);
 })();
 
+// Resume authentication without discarding credentials during network outages.
+async function resumeSession(){
+ if(document.hidden || !auth.session || inviteToken)return;
+ const s=await current();
+ if(s && document.querySelector('#tsRoleAccess.active'))openAccountArea(await resolveAccountArea());
+}
+document.addEventListener('visibilitychange',resumeSession);
+window.addEventListener('online',resumeSession);
+window.addEventListener('pageshow',resumeSession);
+setInterval(resumeSession,60_000);
+
 function tsInitEditing(){
 
 const fields=[['service_type','Tipo de serviço'],['client_name','Nome do cliente'],['client_email','E-mail'],['client_phone','Telefone'],['origin','Origem'],['destination','Destino'],['pickup_date','Data','date'],['pickup_time','Horário','time'],['passengers','Passageiros','number'],['luggage','Bagagens','number'],['flight_number','Voo'],['notes','Observações'],['driver_id','Motorista'],['total_amount','Valor total','number'],['balance_amount','Saldo para pagamento ao final da prestação do serviço','number'],['booking_status','Status da reserva'],['payment_status','Status do pagamento']];
