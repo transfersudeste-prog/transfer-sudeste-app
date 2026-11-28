@@ -297,3 +297,8 @@ html:not([data-adm-geral-layout="parametros"]) #admGeralParametros {display:none
 .adm-param-row small {font-size:.8rem;font-weight:400;color:var(--adm-muted);margin-top:4px;}
 .adm-param-row:disabled {opacity:1;cursor:default;}
 .adm-param-row .adm-param-pending {font-size:.72rem;color:var(--adm-gold-muted);}
+
+#companyGeneralForm {display:grid;gap:10px;min-width:0;}
+#companyGeneralForm input {width:100%;min-width:0;box-sizing:border-box;margin:0 0 6px;}
+#companyGeneralForm label {margin:0;}
+#companyGeneralForm button {margin-top:12px;}

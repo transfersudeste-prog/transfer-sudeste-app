@@ -1390,7 +1390,8 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
      ${featureIcon(name)}<span><strong>${label}</strong><small>${esc(text)}</small></span>${instagramQr?'':icon('right')}
     </a>${instagramQr?`<button id="ts315InstagramQr" class="client-icon-button" type="button" aria-label="Exibir QR Code do Instagram">${icon('qr')}</button>`:''}
    </div>`:'';
-   const fields=row('whatsapp','WhatsApp',formatted,wa)+row('mail','E-mail',email,email?'mailto:'+email:'')+
+   const tel=String(data.phone_number||'').replace(/\D/g,'');
+   const fields=row('phone','Telefone',data.phone_number,tel?'tel:+'+tel:'')+row('whatsapp','WhatsApp',formatted,wa)+row('mail','E-mail',email,email?'mailto:'+email:'')+
     row('instagram','Instagram',handle?'@'+handle:'Instagram',instagram,true)+row('globe','Site oficial',data.website_url,site);
    host.innerHTML=`<section class="client-panel client-company-hero">
     ${icon('headset')}<h2>Como podemos ajudar?</h2><p>Estamos à disposição para cuidar de cada detalhe da sua viagem.</p>
@@ -1398,7 +1399,7 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
    </section>
    <section class="client-company-section"><h2>Canais de atendimento</h2>
     ${fields?`<div class="client-panel client-company-list">${fields}</div>`:'<p class="client-panel client-empty">'+(c?'Nenhum canal de atendimento configurado.':'Canais de atendimento indisponíveis no momento.')+'</p>'}
-   </section>`;
+   </section>${[data.company_name,data.legal_name,data.cnpj,data.commercial_address,data.business_hours].some(Boolean)?`<section class="client-panel"><h2>Dados da empresa</h2>${[['Nome',data.company_name],['Razão social',data.legal_name],['CNPJ',data.cnpj],['Endereço',data.commercial_address],['Atendimento',data.business_hours]].filter(x=>x[1]).map(x=>`<p><strong>${x[0]}:</strong> ${esc(x[1])}</p>`).join('')}</section>`:''}`;
    if(instagram)$('ts315InstagramQr').onclick=()=>{
     const body=openDialog('QR Code do Instagram','<p>Escaneie com a câmera para acessar o Instagram da Transfer Sudeste.</p>');
     try{
