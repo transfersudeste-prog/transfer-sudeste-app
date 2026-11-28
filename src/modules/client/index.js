@@ -19,6 +19,7 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
  const tracking=$('ts315Tracking'), bar=$('ts315TrackingBar');
  let step=0, rules=defaultRules, routeEstimate=null, formVersion=0, formBusy=false;
  let lastCreatedBooking=null;
+ let serviceCategory=null;
  let rulesReady=false, rulesRequest=null;
  let exclusive=false, checkedUid=null, checking=null, profile=null, profileRequest=null;
  let contact=null, contactRequest=null, identityVersion=0, confirmInProgress=false;
@@ -119,13 +120,17 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
  function loadRules(){
   if(rulesRequest)return rulesRequest;
   const seq=identityVersion;
-  const request=rpc('ts_get_booking_settings').then(result=>{
+  const request=Promise.all([rpc('ts_get_booking_settings'),rpc('ts_service_categories')]).then(([result,categories])=>{
    const data=firstRow(result);
    if(seq!==identityVersion||!isClient())return null;
    if(!data||!Object.keys(defaultRules).every(key=>key==='booking_max_advance_days'||Object.hasOwn(data,key))){
     throw Error('Não foi possível consultar os parâmetros de agendamento.');
    }
    rules={booking_max_advance_days:null,...data};rulesReady=true;
+   serviceCategory=categories.find(c=>c.code==='transfer');
+   const group=form.querySelector('[data-client-step="0"]');const labels=[...group.querySelectorAll('label.choice')];const codes=['transfer','city_tour','disposal','wedding'];
+   for(const c of categories){const label=labels.find(l=>l.dataset.categoryCode===c.code)||labels[codes.indexOf(c.code)];if(!label)continue;label.dataset.categoryCode=c.code;label.querySelector('span').textContent=c.name;label.title=c.description||'';label.querySelector('input').disabled=c.code!=='transfer'||c.status!=='active';group.append(label);}
+   if(serviceCategory){rules.booking_max_passengers=Math.min(Number(rules.booking_max_passengers),serviceCategory.passengers);$('ts315Luggage').max=serviceCategory.luggage||'';}
    $('ts315Passengers').max=rules.booking_max_passengers;
    refreshStopButtons();
    renderTracking();
@@ -652,7 +657,7 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
  }
  async function advanceForm(){
   if(formBusy)return;
-  if(step===0){showStep(1);return}
+  if(step===0){if(serviceCategory&&serviceCategory.status!=='active'){write('ts315FormError','Categoria indisponível.');return;}showStep(1);return}
   if(step===5){showStep(6);return}
   const generation=identityVersion;
   try{
