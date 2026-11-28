@@ -246,3 +246,6 @@ html[data-adm-geral-session] .app .top .tag {font-size:clamp(7px,1.7vw,10px)!imp
 .adm-ops-alert-header {display:flex;align-items:center;gap:12px;margin-bottom:16px;}
 #admOpsAlertClose {width:44px;height:44px;flex:none;}
 #admOpsAlertDialog .adm-ops-icon svg {width:20px;height:20px;color:#cfad68;}
+
+/* Equal-height operational indicators, including the last unpaired card. */
+#admOpsOperational { grid-auto-rows: 1fr; }

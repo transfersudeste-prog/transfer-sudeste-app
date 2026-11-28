@@ -35,10 +35,10 @@ const sections = {
 const drivers = ['available', 'busy', 'unavailable'];
 const periods = {today: 'Hoje', week: 'Semana', month: 'Mês', custom: 'Personalizado'};
 const heroKeys = ['gross', 'forecast'];
-const quickKeys = ['today', 'unassigned', 'available', 'ongoing'];
+const quickKeys = ['today', 'unassigned', 'available', 'busy'];
 const quickLabels = {
-  today: ['Reservas de hoje', 'Serviços agendados'], unassigned: ['Sem motorista', 'Aguardando designação no período'],
-  available: ['Motoristas disponíveis', ''], ongoing: ['Em atendimento', 'Serviços ativos · agora']
+  today: ['Reservas de hoje', 'Serviços agendados'], unassigned: ['Reservas sem motorista', 'Aguardando designação no período'],
+  available: ['Motoristas disponíveis', ''], busy: ['Motoristas em atendimento', '']
 };
 export function isBookingId(id) {
   return typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
@@ -172,9 +172,9 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
       const [visibleLabel, visibleHint] = quickLabels[key] || [label, hint];
       const text = element('small', visibleHint);
       const name = element('span', visibleLabel);
-      card.append(name, value); if (key !== 'available') card.append(text); card.append(icon('right')); if (key === 'available') card.classList.add('adm-ops-available');
+      card.append(name, value); if (!['available', 'busy'].includes(key)) card.append(text); card.append(icon('right')); if (['available', 'busy'].includes(key)) card.classList.add('adm-ops-available');
       metrics.set(key, {card, name, value, text, label, hint: visibleHint, financial: group === 'financial'});
-      if (!heroKeys.includes(key) && !quickKeys.includes(key)) captions[group].append(card);
+      if (!heroKeys.includes(key) && !quickKeys.includes(key) && group !== 'current' && key !== 'revenue') captions[group].append(card);
     }
   }
 
@@ -230,8 +230,7 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
 
   function renderSnapshot(data) {
     renderMetrics(data);
-    byId('admOpsAvailability').textContent = data?.coverage?.unknownDrivers
-      ? `${count.format(data.coverage.unknownDrivers)} sem sinal de disponibilidade fora da fila.` : '';
+
   }
 
   const bell = byId('admOpsBell'), badge = byId('admOpsUnread'), alertDialog = byId('admOpsAlertDialog');
