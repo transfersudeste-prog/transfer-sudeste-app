@@ -7,7 +7,8 @@ const routes = {
   admGeralFinanceiro: {view: 'financeiro', section: 'financeiro'},
   admGeralMais: {view: 'admGeralMais', section: 'mais'},
   admGeralMotoristas: {view: 'administracao', section: 'motoristas', tab: 'drivers', parent: 'admGeralMais'},
-  admGeralConfiguracoes: {view: 'administracao', section: 'configuracoes', tab: 'overview', parent: 'admGeralMais'},
+  admGeralParametros: {view: 'admGeralParametros', section: 'parametros', parent: 'admGeralMais'},
+  admGeralConfiguracoes: {view: 'administracao', section: 'configuracoes', tab: 'overview', parent: 'admGeralParametros'},
   admGeralValores: {view: 'administracao', section: 'valores', tab: 'finance', parent: 'admGeralFinanceiro'}
 };
 
@@ -40,7 +41,7 @@ export function installOwnerNavigation({isOwner, selectManagementTab, hasPending
 
   function updateSelection(routeId) {
     const route = routes[routeId];
-    const selected = route?.parent || routeId;
+    const selected = route?.parent === 'admGeralParametros' ? 'admGeralMais' : route?.parent || routeId;
     for (const button of routeButtons) {
       if (button.dataset.admGeralRoute === selected) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
@@ -153,7 +154,7 @@ export function installOwnerNavigation({isOwner, selectManagementTab, hasPending
     const parent = routes[currentRoute]?.parent;
     if (parent) navigate(parent);
   });
-  for (const container of [navigation, document.getElementById('admGeralMais'), financeLinks]) {
+  for (const container of [navigation, document.getElementById('admGeralMais'), document.getElementById('admGeralParametros'), financeLinks]) {
     container.addEventListener('click', event => {
       const target = event.target.closest('[data-adm-geral-route]');
       if (target) navigate(target.dataset.admGeralRoute);

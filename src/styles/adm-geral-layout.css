@@ -285,3 +285,15 @@ html[data-adm-geral-layout][data-adm-geral-keyboard] :is(#ts315Dialog, .adm-gera
 #ownerDispatch .owner-search-line button {height:48px;min-height:48px;}
 #ownerDispatch .client-datetime {min-height:48px;}
 #ownerDispatch .wstep textarea {line-height:1.4;min-height:80px !important;height:auto !important;}
+
+html:not([data-adm-geral-layout="parametros"]) #admGeralParametros {display:none!important;}
+.adm-param-header {display:flex;align-items:center;gap:12px;margin-bottom:16px;}
+.adm-param-header h1 {margin:0;font-size:1.65rem;}
+.adm-param-back {display:grid;place-items:center;width:44px;height:44px;padding:0;flex:none;}
+.adm-param-back svg {width:24px;height:24px;}
+.adm-param-list {display:grid;gap:10px;}
+.adm-param-row {background:var(--adm-card);min-height:76px;}
+.adm-param-row strong,.adm-param-row small {display:block;}
+.adm-param-row small {font-size:.8rem;font-weight:400;color:var(--adm-muted);margin-top:4px;}
+.adm-param-row:disabled {opacity:1;cursor:default;}
+.adm-param-row .adm-param-pending {font-size:.72rem;color:var(--adm-gold-muted);}
