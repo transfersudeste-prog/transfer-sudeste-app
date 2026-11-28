@@ -1,7 +1,7 @@
 // Run tools/update-service-worker.py after changing the application shell or its static resources.
 const VERSION = '31-15-r12';
 // BEGIN GENERATED ASSETS
-const REVISION = '9d7fb02ebd548071';
+const REVISION = '037060745b165683';
 const ASSETS = {
   "apple-touch-icon.png": "ebeb4909f82d186b93e285f1b152c675306314556f4806805652ec132573fd4d",
   "assets/images/conta-veiculo.svg": "0b9ee58834f467e40ac71c0b4ce1e94328d42a92ada9972d65780760f4396a3f",
@@ -58,7 +58,7 @@ const ASSETS = {
   "src/modules/admin/owner-dispatch-values.js": "608e487fac7425645a3f4c09421e43440cb0e7c11f79ee847e94f5768cb8d0f1",
   "src/modules/admin/owner-dispatch-view.js": "f866b73c2ad1efaf6869b10efc2e497a165344bd92f423a7c889e573affc5524",
   "src/modules/admin/owner-navigation.js": "74b28406feb3e6eb7d798aec935047b1890c90f337d65c1d2e934ad0ce958135",
-  "src/modules/admin/owner-operations.js": "4942e82a8d14eb2efe81deae94578fa55ef4dcedfe388d8f08a57bb77d82ac52",
+  "src/modules/admin/owner-operations.js": "f319bf48b1a53697864df990d51563f9bf5e3fe2987422f34336e6a7060d7a7d",
   "src/modules/admin/owner-period.js": "5624ff319d01e8a7cee37df5e632b2e2d30e9d31d352626082f976b76ca510c0",
   "src/modules/admin/owner-viewport.js": "e7f6c5e636860410ca8361d28c79fa8fa22cd4be0672840c6f18ba22501162a0",
   "src/modules/client/index.js": "cd20a25fee68151af6214a66b91900fb19293521b149a3768deb93889895e247",

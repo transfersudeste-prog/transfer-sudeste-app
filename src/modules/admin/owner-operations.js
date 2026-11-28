@@ -174,7 +174,7 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
       const name = element('span', visibleLabel);
       card.append(name, value); if (!['available', 'busy'].includes(key)) card.append(text); card.append(icon('right')); if (['available', 'busy'].includes(key)) card.classList.add('adm-ops-available');
       metrics.set(key, {card, name, value, text, label, hint: visibleHint, financial: group === 'financial'});
-      if (!heroKeys.includes(key) && !quickKeys.includes(key) && group !== 'current' && key !== 'revenue') captions[group].append(card);
+      if (!heroKeys.includes(key) && !quickKeys.includes(key) && group !== 'current' && !['revenue', 'future'].includes(key)) captions[group].append(card);
     }
   }
 
