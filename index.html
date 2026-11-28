@@ -43,14 +43,15 @@
  <h1 id="admGeralSettingsTitle" class="adm-geral-heading" hidden>Configurações da empresa</h1>
  <section id="admGeralOperations" aria-labelledby="admOpsTitle">
   <div id="admOpsDashboard" class="adm-ops-dashboard">
+   <p class="adm-ops-eyebrow">Central administrativa</p>
    <header class="adm-ops-intro">
     <div>
-     <p class="adm-ops-eyebrow">Central administrativa</p>
      <h1 id="admOpsTitle" class="adm-geral-heading">Visão geral</h1>
-     <p>Acompanhe a operação da Transfer Sudeste.</p>
+     
     </div>
-    <button type="button" id="admOpsRefresh" class="adm-geral-button" aria-label="Atualizar"><span data-interface-icon="history" aria-hidden="true"></span></button>
+    <button type="button" id="admOpsRefresh" class="adm-geral-button" aria-label="Atualizar"><span data-interface-icon="refresh" aria-hidden="true"></span></button>
    </header>
+   <p id="admOpsStatus" class="adm-ops-status" role="status"></p>
    <section class="adm-ops-period" aria-label="Período dos indicadores">
     <div class="adm-ops-filters" role="group" aria-label="Filtro temporal">
      <button type="button" data-adm-period="today" aria-pressed="true">Hoje</button>
@@ -59,15 +60,15 @@
     </div>
     <div class="adm-ops-period-tools">
      <span id="admOpsPeriodCaption" class="adm-ops-period-caption"></span>
-     <button type="button" class="adm-ops-inline" data-adm-period="custom" aria-pressed="false" aria-expanded="false" aria-controls="admOpsDates">Personalizado</button>
+     <button type="button" class="adm-ops-inline" data-adm-period="custom" aria-pressed="false" aria-expanded="false" aria-controls="admOpsDates" aria-label="Selecionar período personalizado"><span data-interface-icon="calendar" aria-hidden="true"></span></button>
     </div>
     <form id="admOpsDates" hidden>
-     <label>Data inicial <input type="date" name="start" required></label>
-     <label>Data final <input type="date" name="end" required></label>
+     <label>Data inicial<span class="adm-ops-date-field"><span data-date-display="start" aria-hidden="true">DD/MM/AAAA</span><span data-interface-icon="calendar" aria-hidden="true"></span><input type="date" name="start" required></span></label>
+     <label>Data final<span class="adm-ops-date-field"><span data-date-display="end" aria-hidden="true">DD/MM/AAAA</span><span data-interface-icon="calendar" aria-hidden="true"></span><input type="date" name="end" required></span></label>
      <button type="submit" class="adm-geral-button adm-geral-primary">Aplicar</button>
     </form>
    </section>
-   <p id="admOpsStatus" class="adm-ops-status" role="status"></p>
+
    <div class="adm-ops-content">
     <section id="admOpsHero" class="adm-geral-card adm-ops-hero" aria-label="Faturamento"></section>
     <section id="admOpsQuick" class="adm-ops-grid adm-ops-quick" aria-label="Indicadores prioritários"></section>
@@ -358,20 +359,15 @@
  <button type="button" data-adm-geral-route="admGeralMais"><span data-interface-icon="menu" aria-hidden="true"></span>Mais</button>
 </nav>
 <template id="admOpsResultsTemplate">
- <section class="adm-geral-card adm-ops-results" aria-labelledby="admOpsResultsTitle">
-  <div class="adm-ops-result-actions">
-   <button type="button" class="adm-geral-button" data-adm-results-action="back">Voltar à visão geral</button>
-   <button type="button" class="adm-geral-button" data-adm-results-action="clear">Limpar filtro</button>
-   <button type="button" class="adm-geral-button" data-adm-results-action="refresh">Atualizar registros</button>
-  </div>
-  <h2 id="admOpsResultsTitle" tabindex="-1"></h2>
-  <p class="adm-ops-note" data-adm-results-period></p>
+ <section class="adm-ops-results" aria-labelledby="admOpsResultsTitle">
+  <header class="adm-ops-result-header">
+   <button type="button" class="adm-geral-button" data-adm-results-action="back" aria-label="Voltar à visão geral"></button>
+   <div><h2 id="admOpsResultsTitle" tabindex="-1"></h2><p class="adm-ops-note" data-adm-results-period></p></div>
+   <button type="button" class="adm-geral-button" data-adm-results-action="refresh" aria-label="Atualizar registros"></button>
+  </header>
   <p role="status" data-adm-results-status></p>
   <div class="adm-ops-list" data-adm-results-list></div>
-  <nav class="adm-ops-result-actions" aria-label="Paginação dos resultados">
-   <button type="button" class="adm-geral-button" data-adm-results-action="previous">Anterior</button>
-   <button type="button" class="adm-geral-button" data-adm-results-action="next">Próxima</button>
-  </nav>
+  <div data-adm-results-sentinel aria-hidden="true"></div>
   <button type="button" class="adm-geral-button" data-adm-results-action="retry" hidden>Tentar novamente</button>
  </section>
 </template>

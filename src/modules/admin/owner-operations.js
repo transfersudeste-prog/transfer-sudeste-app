@@ -10,7 +10,7 @@ const range = ({start, end}) => start === end ? date(start) : `${date(start)} a 
 
 const sections = {
   financial: {
-    gross: ['Faturamento bruto realizado', 'Valor dos serviços encerrados'],
+    gross: ['Faturamento bruto', 'Valor dos serviços encerrados'],
     forecast: ['Faturamento previsto', 'Reservas futuras confirmadas'],
     revenue: ['Receita da empresa', 'Comissão por competência'],
     receivables: ['Valores pendentes de recebimento', 'Saldo em aberto dos clientes'],
@@ -149,6 +149,8 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
   const resultStatus = results.querySelector('[data-adm-results-status]');
   const resultList = results.querySelector('[data-adm-results-list]');
   const resultAction = key => results.querySelector(`[data-adm-results-action="${key}"]`);
+  resultAction('back').append(icon('back'));
+  resultAction('refresh').append(icon('refresh'));
   const metrics = new Map();
   const dayPeriod = () => ({p_period: 'today'});
   let period = dayPeriod();
@@ -203,13 +205,12 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
   }
 
   function updateDateCaption() {
-    byId('admOpsPeriodCaption').textContent = appliedRange ? `${range(appliedRange)} · horário de São Paulo` : '';
+    byId('admOpsPeriodCaption').textContent = appliedRange && period.p_period === 'custom' ? range(appliedRange) : '';
   }
 
   function renderMetrics(data) {
     for (const [key, tile] of metrics) {
       const metric = data?.metrics[key];
-      if (key === 'gross') tile.name.textContent = `Faturamento bruto realizado · ${periods[period.p_period]}`;
       tile.value.textContent = metric ? displayMetric(metric.value, tile.financial) : '—';
       tile.value.toggleAttribute('data-unavailable', metric?.value === null);
       tile.card.disabled = !metric;
@@ -308,21 +309,19 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
     const slot = byId(local ? 'admOpsLocalResults' : route === 'financeiro' ? 'admOpsFinanceResults' : 'admOpsManagementResults');
     slot.append(results);
     root.dataset.admGeralResults = route;
-    resultAction('clear').hidden = local;
+
   }
 
   async function loadResults(quiet = false) {
-    if (!drill || drill.section !== route || (quiet && loading)) return;
+    if (!drill || drill.section !== route || (quiet && (loading || drill.offset))) return;
     stopLoading();
     const controller = new AbortController();
     loading = controller;
     const selected = drill;
     if (!quiet) {
-      resultAction('previous').disabled = true;
-      resultAction('next').disabled = true;
       resultAction('retry').hidden = true;
       resultStatus.textContent = 'Carregando registros…';
-      resultList.replaceChildren();
+      if (!selected.offset) resultList.replaceChildren();
       selected.lastPage = null;
     }
     try {
@@ -336,16 +335,19 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
       const makeItem = isDriver ? row => element('p', row.name || 'Motorista', 'adm-ops-item') :
         selected.key === 'alerts' ? alertCard : row => bookingCard(row, statusLabel, metrics.get(selected.key)?.financial);
       const pageKey = JSON.stringify(data.items);
-      if (selected.lastPage !== pageKey) renderList(resultList, data.items, makeItem, 'Nenhum registro corresponde ao filtro.');
+      if (selected.lastPage !== pageKey) {
+        if (selected.offset) resultList.append(...data.items.map(makeItem));
+        else renderList(resultList, data.items, makeItem, selected.key === 'gross' ? 'Nenhum serviço encerrado no período selecionado.' : 'Nenhum registro corresponde ao filtro.');
+      }
       selected.lastPage = pageKey;
       resultAction('retry').hidden = true;
       const partial = data.unavailable ? 'Disponibilidade geral sem cobertura completa. Exibindo os registros identificados. ' : '';
       resultStatus.textContent = partial + (data.items.length
-        ? `${count.format(selected.offset + 1)} a ${count.format(selected.offset + data.items.length)} de ${count.format(data.total)}`
+        ? `${count.format(selected.offset + data.items.length)} de ${count.format(data.total)} registros`
         : data.total > 0 ? `${count.format(data.total)} registro(s). Volte à página anterior.` : '');
       selected.pageSize = data.pageSize;
-      resultAction('previous').disabled = selected.offset === 0;
-      resultAction('next').disabled = selected.offset + data.pageSize >= data.total;
+      selected.hasMore = selected.offset + data.pageSize < data.total;
+      if (selected.hasMore) requestAnimationFrame(loadMoreVisible);
     } catch (error) {
       if (loading === controller) {
         resultStatus.textContent = failureText(error) + (selected.lastPage ? ' Exibindo a última consulta.' : '');
@@ -355,6 +357,15 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
       if (loading === controller) stopLoading();
     }
   }
+
+  function loadMoreVisible() {
+    if (!drill?.hasMore || loading || !results.isConnected) return;
+    if (results.querySelector('[data-adm-results-sentinel]').getBoundingClientRect().top > window.innerHeight + 100) return;
+    drill.offset += drill.pageSize;
+    drill.hasMore = false;
+    void loadResults();
+  }
+  window.addEventListener('scroll', loadMoreVisible, {passive:true, capture:true});
 
   function openResults(key) {
     if (!appliedRange || !isOwner()) return;
@@ -442,13 +453,17 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
         dates.elements.start.value = appliedRange.start;
         dates.elements.end.value = appliedRange.end;
       }
+      syncDates();
       showDateForm(dates.hidden);
     } else {
       showDateForm(false);
       if (period.p_period !== control.dataset.admPeriod) usePeriod({p_period: control.dataset.admPeriod});
     }
   });
-  dates.addEventListener('input', () => dates.elements.end.setCustomValidity(''));
+  function syncDates() {
+    for (const key of ['start','end']) dates.querySelector(`[data-date-display="${key}"]`).textContent = dates.elements[key].value ? date(dates.elements[key].value) : 'DD/MM/AAAA';
+  }
+  dates.addEventListener('input', () => { dates.elements.end.setCustomValidity(''); syncDates(); });
   dates.addEventListener('submit', event => {
     event.preventDefault();
     const end = dates.elements.end;
@@ -477,11 +492,7 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
     const action = event.target.closest('[data-adm-results-action]')?.dataset.admResultsAction;
     if (!action || !drill) return;
     if (action === 'back' || action === 'clear') return closeResults(action);
-    if (action === 'previous' || action === 'next') {
-      drill.offset = Math.max(0, drill.offset + (action === 'next' ? drill.pageSize : -drill.pageSize));
-      resultTitle.focus({preventScroll: true});
-      results.scrollIntoView({block: 'start'});
-    }
+    if (action === 'refresh') { drill.offset = 0; drill.hasMore = false; }
     void loadResults();
   });
   document.addEventListener('visibilitychange', refreshSoon);

@@ -206,3 +206,26 @@ html[data-adm-geral-results="financeiro"] #financeiro > :is(#admGeralFinanceLink
   #admOpsDates:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)) auto; align-items: end; }
   #admOpsDates button { grid-column: auto; }
 }
+
+/* Compact overview and contextual detail screens. */
+.adm-ops-dashboard > .adm-ops-eyebrow { margin:0; color:var(--adm-gold); font-size:.7rem; font-weight:800; letter-spacing:.16em; text-transform:uppercase; }
+.adm-ops-intro { align-items:center; }
+.adm-ops-intro h1 { margin:0; }
+.adm-ops-dashboard > .adm-ops-status { margin: -7px 0 0; }
+.adm-ops-period { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:8px; }
+.adm-ops-period-tools { display:contents; }
+.adm-ops-period-caption { grid-row:2; grid-column:1/-1; }
+.adm-ops-period-caption:empty { display:none; }
+.adm-ops-inline { grid-row:1; grid-column:2; width:44px; border:1px solid var(--adm-gold-border); background:var(--adm-card); }
+#admOpsDates { grid-column:1/-1; }
+#admOpsDates .adm-ops-date-field { position:relative; display:flex; align-items:center; justify-content:space-between; gap:4px; min-width:0; min-height:48px; margin-top:6px; padding:8px; border:1px solid var(--adm-border); border-radius:10px; background:var(--adm-secondary); color:var(--adm-text); font-size:clamp(.75rem,3.7vw,.95rem); white-space:nowrap; }
+#admOpsDates .adm-ops-date-field input { position:absolute; inset:0; opacity:0; width:100%; height:100%; min-width:0; margin:0; padding:0; cursor:pointer; }
+#admOpsDates .adm-ops-date-field:focus-within { outline:2px solid var(--adm-gold); }
+#admOpsDates .adm-ops-date-field svg { width:15px; height:15px; }
+.adm-ops-result-header { display:grid; grid-template-columns:44px minmax(0,1fr) 44px; gap:10px; align-items:center; margin-bottom:16px; }
+.adm-ops-result-header h2 { margin:0; font-size:clamp(1.1rem,5vw,1.65rem); line-height:1.2; }
+.adm-ops-result-header button { width:44px; height:44px; padding:0; display:grid; place-items:center; }
+.adm-ops-result-header .adm-ops-note { margin:4px 0 0; }
+.adm-ops-results [data-adm-results-status] { color:var(--adm-muted); font-size:.8rem; }
+.adm-ops-results .adm-ops-list > .adm-ops-note { padding:24px 16px; text-align:center; border:1px solid var(--adm-border); border-radius:15px; background:var(--adm-card); }
+html[data-adm-geral-results="financeiro"] #financeiro > h1 { display:none; }
