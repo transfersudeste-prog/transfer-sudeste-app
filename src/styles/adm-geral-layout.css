@@ -246,3 +246,17 @@ html[data-adm-geral-layout][data-adm-geral-keyboard] :is(#ts315Dialog, .adm-gera
 #ownerDispatch .owner-value-total strong {font-size:28px;color:var(--ts-gold);}
 #ownerDispatch [hidden] {display:none!important;}
 #ownerDispatch input,#ownerDispatch textarea,#ownerDispatch select {font-size:16px;}
+#ownerDispatch .wizard-progress {grid-template-columns:repeat(7,minmax(0,1fr));}
+#ownerDispatch .owner-search-line {display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:8px;align-items:end;}
+#ownerDispatch .owner-search-line button {height:44px;}
+#ownerDispatch .owner-search-line svg,#ownerDispatch .client-review-heading svg {width:20px;height:20px;}
+#ownerDispatch .owner-party-phone {grid-template-columns: minmax(116px, 35%) minmax(0,1fr);}
+#ownerDispatch .owner-party-phone select {padding-left:8px;padding-right:24px;font-size:14px;}
+#ownerDispatch .owner-dispatch-fields select {line-height:1.4;min-height:44px;}
+#ownerDispatch .owner-value-total .owner-commission {display:grid;grid-template-columns:1fr auto;text-align:left;border-top:1px solid #39332a;margin-top:14px;padding-top:12px;gap:12px;}
+#ownerDispatch .owner-commission div {display:grid;gap:4px;}
+#ownerDispatch .owner-commission div:last-child {text-align:right;}
+#ownerDispatch .owner-commission span {font-size:.75rem;color:#b7b1a8;}
+#ownerDispatch .owner-commission strong {font-size:1.05rem;}
+#ownerDispatch .client-review-heading button {width:40px;display:grid;place-items:center;}
+#ownerDispatch .client-wizard-row strong {min-width:0;overflow-wrap:anywhere;}
