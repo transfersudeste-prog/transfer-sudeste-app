@@ -1,9 +1,9 @@
 // Run tools/update-service-worker.py after changing the application shell or its static resources.
 const VERSION = '31-15-r12';
 // BEGIN GENERATED ASSETS
-const REVISION = '517c1637d692d650';
+const REVISION = '1e1d1ebf9f7850c4';
 const ASSETS = {
-  "assets/images/splash.webp": "6f46adf4378f6ec08ee7d2e2ea08aa58ae9ca549799b97f90aa59e2b5c91c692",
+  "assets/images/splash.webp": "58c1af187e8957e927aafbac1526d4b93305c23f8a152119b998fd7b5336acf2",
   "apple-touch-icon.png": "ebeb4909f82d186b93e285f1b152c675306314556f4806805652ec132573fd4d",
   "assets/images/conta-veiculo.svg": "0b9ee58834f467e40ac71c0b4ce1e94328d42a92ada9972d65780760f4396a3f",
   "assets/images/equipe/motorista-01.webp": "fb5f1d209a77457a1fe984654f394da162f7cb51bb9f8c51d3d118637a28819e",
@@ -29,7 +29,7 @@ const ASSETS = {
   "assets/vendor/libphonenumber.js": "89629e0d251e40a316d40bb28fb56704ae562f4c0eb3a068a944b86043985b13",
   "icon-192.png": "90dff60e5d6654704b571373f1e41300b2084c80880092c24706ed77900943c0",
   "icon-512.png": "eac765375bacc6c411ec737cf0e8b466d9d32013e0c3b9ee7b47863c8ac13f56",
-  "index.html": "6b1bc78d6991a8bd153bc261db285c7546ba20592db5592f6e059271bed1578e",
+  "index.html": "51ae6edea086f722c1648a320459323c410c996d24236f224ba5aaac77d4e8fd",
   "manifest.webmanifest": "bf0e36f2ede6ba0b2bd69b7f5a1915f285e10a9f7e4f2fab64d934ebe46dd0e2",
   "src/modules/admin/owner-finance.js": "630a9d253de27262a8fed1bd55668e713b362f58c775e80b2dc4a680beae4abc",
   "src/core/application-legacy.js": "fc61057eff13760c183f385833a51e38805aeadb9d09454179d92fddc09d2149",
