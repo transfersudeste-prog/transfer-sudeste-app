@@ -419,3 +419,21 @@ html[data-adm-geral-layout="despacho"] .app > #home.active:has(> #ownerDispatch:
 html[data-adm-geral-layout="despacho"] #home.active > #ownerDispatch:not([hidden]) {
   flex: 1 0 auto;
 }
+
+/* Navegação inferior simétrica dos formulários, sem sobreposição do conteúdo. */
+.app > #clienteInicio.active {display:flex;flex-direction:column;}
+#clienteInicio.active > #ts315Form {flex:1 0 auto;display:flex;flex-direction:column;min-width:0;}
+html[data-adm-geral-layout="despacho"] #home.active > #ownerDispatch:not([hidden]),
+#home.active > #wizardCard:not(.hidden) {display:flex;flex-direction:column;}
+:is(#ts315Form,#ownerDispatch,#wizardCard) > .wizard-actions,
+:is(#ts315Form,#ownerDispatch,#wizardCard) > .wizard-actions:has(.back.hidden) {
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch;
+ margin-top:auto;padding-top:clamp(16px,3vh,24px);
+}
+:is(#ts315Form,#ownerDispatch,#wizardCard) > .wizard-actions > button {
+ width:100%;min-width:0;min-height:48px;margin:0;padding:10px 8px;text-align:center;
+}
+:is(#ts315Form,#ownerDispatch,#wizardCard) > .wizard-actions > .back {grid-column:1;}
+:is(#ts315Form,#ownerDispatch,#wizardCard) > .wizard-actions > .primary {grid-column:2;}
+:is(#ts315Form [data-client-step="0"],#ownerDispatch[data-screen="0"],#wizardCard [data-step="0"]) .choice:not(:last-child) {margin-bottom:clamp(14px,2vh,19px)!important;}
+:is(#ts315Form,#ownerDispatch,#wizardCard) .booking-category-status {color:#e1a269;font-size:.73em;font-style:italic;font-weight:500;white-space:nowrap;margin-inline-start:4px;}

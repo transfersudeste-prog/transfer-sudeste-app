@@ -52,6 +52,7 @@ export function installOwnerDispatch({isOwner,searchClients,loadCommission,loadA
         const label=document.createElement('label');label.className='choice'+(category.name===selected?.name?' selected':'');
         const input=document.createElement('input');input.type='radio';input.name='ownerDispatchService';input.value=category.name;input.disabled=!category.enabled;input.checked=category.name===selected?.name;
         const text=document.createElement('span');text.textContent=category.name;
+        if(!category.enabled){const status=document.createElement('em');status.className='booking-category-status';status.textContent='pausado';text.append(' ',status);}
         input.onchange=()=>{if(isOwner()&&category.enabled){draft.save({service:category.name});render();}};
         label.append(input,text);group.append(label);
       }

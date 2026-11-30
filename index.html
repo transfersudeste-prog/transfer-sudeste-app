@@ -11,9 +11,9 @@
 <div class="card wizard-card" id="wizardCard"><div class="line"><b id="stepLabel">Etapa 1 de 4</b><span id="stepName">Serviço</span></div><div class="wizard-progress" id="progress"><i class="done"></i><i></i><i></i><i></i></div>
 <div class="wstep active" data-step="0"><h2 class="step-title">Como podemos ajudar?</h2><p class="step-sub">Escolha o serviço desejado. As modalidades em preparação estão temporariamente indisponíveis.</p>
 <label class="choice selected"><input type="radio" name="serviceType" value="Transfer" checked> Transfer</label>
-<label class="choice"><input type="radio" name="serviceType" value="City Tour" disabled> City Tour — em breve</label>
-<label class="choice"><input type="radio" name="serviceType" value="Motorista à disposição" disabled> Motorista à disposição — em breve</label>
-<label class="choice"><input type="radio" name="serviceType" value="Casamento" disabled> Casamento — em breve</label></div>
+<label class="choice"><input type="radio" name="serviceType" value="City Tour" disabled> <span>City Tour <em class="booking-category-status">em breve</em></span></label>
+<label class="choice"><input type="radio" name="serviceType" value="Motorista à disposição" disabled> <span>Motorista à disposição <em class="booking-category-status">em breve</em></span></label>
+<label class="choice"><input type="radio" name="serviceType" value="Casamento" disabled> <span>Casamento <em class="booking-category-status">em breve</em></span></label></div>
 <div class="wstep" data-step="1"><h2 class="step-title">Detalhes do serviço</h2><p class="step-sub">Informe os dados para preparar seu orçamento.</p>
 <label for="tripDate">Data do serviço *</label><input id="tripDate" type="date">
 <label for="tripTime">Horário *</label><input id="tripTime" type="time">
@@ -192,9 +192,9 @@
   <h1 id="ts315StepName" tabindex="-1">Agendar serviço</h1>
   <fieldset class="wstep active" data-client-step="0" aria-labelledby="ts315StepName">
    <label class="choice selected"><input type="radio" name="client_service" value="transfer" checked><span>Transfer</span></label>
-   <label class="choice"><input type="radio" name="client_service" disabled><span>City Tour</span></label>
-   <label class="choice"><input type="radio" name="client_service" disabled><span>Motorista à disposição</span></label>
-   <label class="choice"><input type="radio" name="client_service" disabled><span>Casamento</span></label>
+   <label class="choice"><input type="radio" name="client_service" disabled><span>City Tour <em class="booking-category-status">em breve</em></span></label>
+   <label class="choice"><input type="radio" name="client_service" disabled><span>Motorista à disposição <em class="booking-category-status">em breve</em></span></label>
+   <label class="choice"><input type="radio" name="client_service" disabled><span>Casamento <em class="booking-category-status">em breve</em></span></label>
   </fieldset>
   <fieldset class="wstep" data-client-step="1" aria-labelledby="ts315StepName">
    <p class="client-wizard-service">Transfer</p>
