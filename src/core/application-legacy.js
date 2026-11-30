@@ -450,10 +450,15 @@ let bookingRulesDraft=null, bookingRulesGeneration=0;
 async function loadBookingRules(){const seq=++bookingRulesGeneration;bookingRulesForm.reset();$('bookingRulesStatus').textContent='Consultando regras vigentes…';const save=bookingRulesForm.querySelector('[type=submit]');save.disabled=true;try{const result=await categoryRpc('ts_get_booking_settings');if(seq!==bookingRulesGeneration||!admin.isOwner)return;const data=Array.isArray(result)?result[0]:result;for(const field of bookingRulesForm.querySelectorAll('input'))field.value=(bookingRulesDraft||data||{})[field.name]??'';$('bookingRulesStatus').textContent='';}catch(e){if(seq!==bookingRulesGeneration)return;for(const field of bookingRulesForm.querySelectorAll('input'))field.value=bookingRulesDraft?.[field.name]??'';$('bookingRulesStatus').textContent='Não foi possível consultar as regras vigentes. Campos disponíveis para prévia.';}finally{if(seq===bookingRulesGeneration)save.disabled=false;}}
 $('bookingRulesBack').onclick=$('bookingRulesCancel').onclick=()=>window.tsNavigate('admGeralParametros');
 bookingRulesForm.onsubmit=e=>{e.preventDefault();if(!admin.isOwner)return;bookingRulesDraft=Object.fromEntries(new FormData(bookingRulesForm));$('bookingRulesStatus').textContent='Prévia salva nesta sessão. Nenhuma regra vigente foi alterada.';};
+const dispatchRulesForm=$('dispatchRulesForm');
+let dispatchRulesDraft=null;
+function loadDispatchRules(){dispatchRulesForm.reset();for(const field of dispatchRulesForm.elements){if(field.name&&dispatchRulesDraft?.[field.name]!=null)field.value=dispatchRulesDraft[field.name];}$('dispatchRulesStatus').textContent='';}
+$('dispatchRulesBack').onclick=$('dispatchRulesCancel').onclick=()=>window.tsNavigate('admGeralParametros');
+dispatchRulesForm.onsubmit=e=>{e.preventDefault();if(!admin.isOwner)return;dispatchRulesDraft=Object.fromEntries(new FormData(dispatchRulesForm));$('dispatchRulesStatus').textContent='Prévia salva nesta sessão. Nenhuma regra vigente foi alterada.';};
 const admGeral=installOwnerNavigation({
  isOwner:()=>admin.isOwner,
  selectManagementTab,
- onRouteChange:section=>{if(section==='bookingrules')loadBookingRules();else bookingRulesGeneration++;if(!section)bookingRulesDraft=null;if(section==='taxas')loadFees();else closeFee();if(!section)feeDrafts.clear();if(section==='tarifas')loadTariffs();else closeTariff();if(!section)tariffDrafts.clear();operations.setRoute(section);ownerDispatch.setRoute(section);if(section==='categorias'){$('categoryCancel').click();loadCategories();}else{categoryGeneration++;categoryEditing=null;}},
+ onRouteChange:section=>{if(section==='dispatchrules')loadDispatchRules();if(!section)dispatchRulesDraft=null;if(section==='bookingrules')loadBookingRules();else bookingRulesGeneration++;if(!section)bookingRulesDraft=null;if(section==='taxas')loadFees();else closeFee();if(!section)feeDrafts.clear();if(section==='tarifas')loadTariffs();else closeTariff();if(!section)tariffDrafts.clear();operations.setRoute(section);ownerDispatch.setRoute(section);if(section==='categorias'){$('categoryCancel').click();loadCategories();}else{categoryGeneration++;categoryEditing=null;}},
  onReset:ownerDispatch.reset,
  ownerDispatchSnapshot:ownerDispatch.snapshot,
  hasPendingAssignment:()=>[...document.querySelectorAll('.ts-assign-select')].some(select=>
