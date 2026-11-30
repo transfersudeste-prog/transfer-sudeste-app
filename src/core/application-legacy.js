@@ -455,10 +455,15 @@ let dispatchRulesDraft=null;
 function loadDispatchRules(){dispatchRulesForm.reset();for(const field of dispatchRulesForm.elements){if(field.name&&dispatchRulesDraft?.[field.name]!=null)field.value=dispatchRulesDraft[field.name];}$('dispatchRulesStatus').textContent='';}
 $('dispatchRulesBack').onclick=$('dispatchRulesCancel').onclick=()=>window.tsNavigate('admGeralParametros');
 dispatchRulesForm.onsubmit=e=>{e.preventDefault();if(!admin.isOwner)return;dispatchRulesDraft=Object.fromEntries(new FormData(dispatchRulesForm));$('dispatchRulesStatus').textContent='Prévia salva nesta sessão. Nenhuma regra vigente foi alterada.';};
+const driverRulesForm=$('driverRulesForm');
+let driverRulesDraft=null;
+function loadDriverRules(){driverRulesForm.reset();for(const field of driverRulesForm.elements){if(field.name&&driverRulesDraft?.[field.name]!=null)field.value=driverRulesDraft[field.name];}$('driverRulesStatus').textContent='';}
+$('driverRulesBack').onclick=$('driverRulesCancel').onclick=()=>window.tsNavigate('admGeralParametros');
+driverRulesForm.onsubmit=e=>{e.preventDefault();if(!admin.isOwner)return;driverRulesDraft=Object.fromEntries(new FormData(driverRulesForm));$('driverRulesStatus').textContent='Prévia salva nesta sessão. Nenhuma regra vigente foi alterada.';};
 const admGeral=installOwnerNavigation({
  isOwner:()=>admin.isOwner,
  selectManagementTab,
- onRouteChange:section=>{if(section==='dispatchrules')loadDispatchRules();if(!section)dispatchRulesDraft=null;if(section==='bookingrules')loadBookingRules();else bookingRulesGeneration++;if(!section)bookingRulesDraft=null;if(section==='taxas')loadFees();else closeFee();if(!section)feeDrafts.clear();if(section==='tarifas')loadTariffs();else closeTariff();if(!section)tariffDrafts.clear();operations.setRoute(section);ownerDispatch.setRoute(section);if(section==='categorias'){$('categoryCancel').click();loadCategories();}else{categoryGeneration++;categoryEditing=null;}},
+ onRouteChange:section=>{if(section==='driverrules')loadDriverRules();if(!section)driverRulesDraft=null;if(section==='dispatchrules')loadDispatchRules();if(!section)dispatchRulesDraft=null;if(section==='bookingrules')loadBookingRules();else bookingRulesGeneration++;if(!section)bookingRulesDraft=null;if(section==='taxas')loadFees();else closeFee();if(!section)feeDrafts.clear();if(section==='tarifas')loadTariffs();else closeTariff();if(!section)tariffDrafts.clear();operations.setRoute(section);ownerDispatch.setRoute(section);if(section==='categorias'){$('categoryCancel').click();loadCategories();}else{categoryGeneration++;categoryEditing=null;}},
  onReset:ownerDispatch.reset,
  ownerDispatchSnapshot:ownerDispatch.snapshot,
  hasPendingAssignment:()=>[...document.querySelectorAll('.ts-assign-select')].some(select=>
