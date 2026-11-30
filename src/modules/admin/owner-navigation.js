@@ -91,7 +91,7 @@ export function installOwnerNavigation({isOwner, selectManagementTab, hasPending
     root.dataset.admGeralLayout = route.section;
     navigation.hidden = false;
     settingsTitle.hidden = route.section !== 'configuracoes';
-    financeLinks.hidden = route.section !== 'financeiro';
+    financeLinks.hidden = true;
     if (route.tab) {
       dashboard.dataset.admGeralSection = route.section;
       selectManagementTab(route.tab);
