@@ -67,7 +67,7 @@ export function renderDriverEarnings({period, today, entries, settings, expanded
     (outgoing.length ? '<div class="driver-transfer-records">'+transfers(outgoing,false)+'</div>' : '');
   const confirmations = row('Valor pendente de recebimento',money(sum(incoming,'transfer_amount')))+
     row('Valor pendente para repasse',money(sum(outgoing,'transfer_amount')))+
-    '<button type="button" class="primary" data-f314="choose">Confirmar</button>';
+    '<button type="button" class="primary" data-f314="choose">Movimentações financeiras</button>';
   return `<div class="driver-tabs" role="group" aria-label="Período dos ganhos">${tabs}</div>
     <div class="driver-tab-panel driver-earnings-panel">
      <section class="driver-list-card driver-earnings-summary">

@@ -375,3 +375,6 @@ body.driver-account :is(.driver-tabs,.driver-tab-panel,#ts314Empresa,#driverHist
 @media (min-width: 560px) {
   body.driver-account .app { padding-inline: 24px; }
 }
+
+.driver-transfer-records button[data-f314], .driver-fold-body button[data-f314="choose"]{box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;margin:8px 0 0;padding:10px 12px;border-radius:12px;text-align:center;white-space:normal;line-height:1.25}
+.f314confirm button{box-sizing:border-box;min-width:0;min-height:48px;white-space:normal;text-align:center;line-height:1.25}
