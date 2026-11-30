@@ -1,7 +1,7 @@
 // Run tools/update-service-worker.py after changing the application shell or its static resources.
 const VERSION = '31-15-r12';
 // BEGIN GENERATED ASSETS
-const REVISION = '5be52589dfdfa4dd';
+const REVISION = 'dd01dd601ab6d386';
 const ASSETS = {
   "apple-touch-icon.png": "ebeb4909f82d186b93e285f1b152c675306314556f4806805652ec132573fd4d",
   "assets/images/conta-veiculo.svg": "0b9ee58834f467e40ac71c0b4ce1e94328d42a92ada9972d65780760f4396a3f",
@@ -30,8 +30,8 @@ const ASSETS = {
   "icon-512.png": "eac765375bacc6c411ec737cf0e8b466d9d32013e0c3b9ee7b47863c8ac13f56",
   "index.html": "f230ed71a32a9911570c5387e3474d9cf5a8fccca4f0db12e1c09b33268f6c8e",
   "manifest.webmanifest": "bf0e36f2ede6ba0b2bd69b7f5a1915f285e10a9f7e4f2fab64d934ebe46dd0e2",
-  "src/modules/admin/owner-finance.js": "9b6203ee514b360751e7e66ffc2a26c946103dd3184ec6d6a7fca8823ae00e2c",
-  "src/core/application-legacy.js": "3a9dbbbb8f273cda65ae8a05e3fca31d0a1f44b3bf0935511f7286f0e39f9f75",
+  "src/modules/admin/owner-finance.js": "1038de8dddf6c90ff988d7f6d457ef18693774f59edcb094e9accc1d26d13837",
+  "src/core/application-legacy.js": "5c4c1376601782f1ff100fef0f0dbdf51b8f38a697742e81c43a079be69f9fe8",
   "src/core/auth/session.js": "7db7bb665602eb0db7528757bbc1cc529a8bf22fa9e3d3893fdd05d6c62b3aee",
   "src/core/controls/confirm-delete.js": "46b251acdcb0b0ab9b72e5bdb869f6cc2c254e129996cffd3e6754d4f1af746d",
   "src/core/features.js": "fe251c7cb7f0877a9737a834914790d7e8d896c76404ebcc72c77c90aaacd205",
@@ -71,7 +71,7 @@ const ASSETS = {
   "src/shared/components/interface-icons.js": "d193eeaa7cb60af95dc616d3e3e7364db79a3aadd4c2de618d1783e65312099a",
   "src/shared/components/photo-overlay.js": "2cbc088beffe0b6861efe0d1c2237d57abd5492784452bb42ab45fc03bc80501",
   "src/styles/account-layout.css": "d847749b20daca2a1eadb42df80239b0b63e80ef6972dc498f7637878c3305a3",
-  "src/styles/adm-geral-layout.css": "787033688d329892a20e989ab322637d1032fb93e35e1a9ef1e1ff8037a20b85",
+  "src/styles/adm-geral-layout.css": "3cba755743ff590db15690fc534549e32b996d9d6bf6c4abd08d1b598271e9e1",
   "src/styles/adm-geral-operations.css": "d7b4f3dd8a4d961020be8d0e43fd91a3dda4e0f72e170c743253eeb9febc7d2d",
   "src/styles/application.css": "c942d81209b71eaa63d503289ac8a66a4a4784ee706dabc166211dc5b767ed8f",
   "src/styles/client-layout.css": "2ac165c0dd1ccbcaac8c0c5367a502fc9b2fe086dfc4bbc1bb2f9b818525e179",
