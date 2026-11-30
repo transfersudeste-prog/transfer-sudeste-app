@@ -437,3 +437,21 @@ html[data-adm-geral-layout="despacho"] #home.active > #ownerDispatch:not([hidden
 :is(#ts315Form,#ownerDispatch,#wizardCard) > .wizard-actions > .primary {grid-column:2;}
 :is(#ts315Form [data-client-step="0"],#ownerDispatch[data-screen="0"],#wizardCard [data-step="0"]) .choice:not(:last-child) {margin-bottom:clamp(14px,2vh,19px)!important;}
 :is(#ts315Form,#ownerDispatch,#wizardCard) .booking-category-status {color:#e1a269;font-size:.73em;font-style:italic;font-weight:500;white-space:nowrap;margin-inline-start:4px;}
+/* Reservas ADM Geral: resumo expansível e paginação */
+.res-owner-head,.res-owner-period,#adminResPages,.res-custom-dates,#adminResApply{display:none}
+html:not([data-adm-geral-layout="reservas"]) #adminResFilters{display:block!important}
+html[data-adm-geral-layout="reservas"] #administracao .ts-dash-head,html[data-adm-geral-layout="reservas"] [data-admin-section="reservations"] .ts-section-title,html[data-adm-geral-layout="reservas"] :is(#tsAdminCalendar,#adminSummary){display:none!important}
+html[data-adm-geral-layout="reservas"] [data-admin-section="reservations"]>.ts-panel{background:transparent;border:0;padding:0}
+html[data-adm-geral-layout="reservas"] .res-owner-head{display:flex;align-items:center;justify-content:space-between;margin:8px 0 16px}
+.res-owner-head h1{font-size:clamp(1.625rem,6vw,2.125rem);margin:0;letter-spacing:-.04em}
+html[data-adm-geral-layout="reservas"] .res-owner-period{display:grid;margin-bottom:14px}
+#adminResRefresh,#adminResCustom{display:grid;place-items:center;width:44px;height:44px;padding:0;color:#d5b36d}
+#adminResRefresh svg,#adminResCustom svg{width:22px;height:22px}
+html[data-adm-geral-layout="reservas"] #adminResFilters:not([hidden]){display:grid;gap:10px;margin:10px 0;padding:12px;border:1px solid #665437;border-radius:12px;background:#191919}
+html[data-adm-geral-layout="reservas"] .res-custom-dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.res-custom-dates input{width:100%;min-width:0;color-scheme:dark}
+html[data-adm-geral-layout="reservas"] #adminResApply{display:block}
+html[data-adm-geral-layout="reservas"] #adminResPages:not([hidden]){display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin:15px 0}
+#adminResPrev{grid-column:1}#adminResPage{grid-column:2;color:#a5a19a;font-size:12px}#adminResNext{grid-column:3}#adminResPages [hidden],.res-expanded[hidden],#adminResFilters[hidden]{display:none!important}
+.res-compact .res-toggle{display:grid;gap:10px;text-align:left;width:100%;padding:0;border:0;background:transparent;color:#f4f1eb;font:inherit}
+.res-top{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px}.res-top .ts-booking-id{font-size:11px;letter-spacing:.3px}.res-trip{display:flex;align-items:center;gap:8px}.res-trip>div{flex:1;min-width:0;display:grid;gap:6px;overflow-wrap:anywhere}.res-trip strong{color:#d5b36d;white-space:nowrap;font-size:16px}.res-payment{font-size:12px}.res-payment.paid{color:#83bd97}.res-payment.pending{color:#e28282}.res-chevron{color:#d5b36d}.res-toggle[aria-expanded=true] .res-chevron{transform:rotate(180deg)}.res-expanded{margin-top:12px;background:#242424;border-radius:10px;padding:10px}.res-expanded .booking-detail{margin:0}.res-driver{width:44px;height:46px;display:grid;place-items:center;border:1px solid;border-radius:10px;background:#302020;color:#e28282}.res-driver.assigned{background:#19291e;color:#83bd97}.res-driver svg{width:22px;height:22px}.res-assign-dialog{width:min(400px,calc(100% - 28px));box-sizing:border-box;background:#141310;color:#f4f1eb;border:1px solid #665437;border-radius:15px;padding:14px;max-height:85dvh;overflow:auto}.res-assign-dialog::backdrop{background:#000b}.res-assign-dialog .ts-assign{margin:0}.res-close{float:right;background:transparent;color:#d5b36d;border:0;font-size:24px;min-width:36px;min-height:36px}.res-assign-dialog .ts-assign-controls{display:grid;gap:10px}.res-assign-dialog .ts-assign-save{width:100%}
