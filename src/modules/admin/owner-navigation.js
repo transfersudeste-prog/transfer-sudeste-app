@@ -8,6 +8,7 @@ const routes = {
   admGeralMais: {view: 'admGeralMais', section: 'mais'},
   admGeralMotoristas: {view: 'administracao', section: 'motoristas', tab: 'drivers', parent: 'admGeralMais'},
   admGeralParametros: {view: 'admGeralParametros', section: 'parametros', parent: 'admGeralMais'},
+  admGeralNotificationRules: {view: 'admGeralNotificationRules', section: 'notificationrules', parent: 'admGeralParametros'},
   admGeralPaymentRules: {view: 'admGeralPaymentRules', section: 'paymentrules', parent: 'admGeralParametros'},
   admGeralDriverRules: {view: 'admGeralDriverRules', section: 'driverrules', parent: 'admGeralParametros'},
   admGeralDispatchRules: {view: 'admGeralDispatchRules', section: 'dispatchrules', parent: 'admGeralParametros'},

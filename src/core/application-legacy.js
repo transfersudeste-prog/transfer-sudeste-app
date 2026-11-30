@@ -465,10 +465,15 @@ let paymentRulesDraft=null;
 function loadPaymentRules(){paymentRulesForm.reset();for(const field of paymentRulesForm.elements){if(field.name&&paymentRulesDraft?.[field.name]!=null)field.value=paymentRulesDraft[field.name];}$('paymentRulesStatus').textContent='';}
 $('paymentRulesBack').onclick=$('paymentRulesCancel').onclick=()=>window.tsNavigate('admGeralParametros');
 paymentRulesForm.onsubmit=e=>{e.preventDefault();if(!admin.isOwner)return;paymentRulesDraft=Object.fromEntries(new FormData(paymentRulesForm));$('paymentRulesStatus').textContent='Prévia salva nesta sessão. Nenhuma condição financeira vigente foi alterada.';};
+const notificationRulesForm=$('notificationRulesForm');
+let notificationRulesDraft=null;
+function loadNotificationRules(){notificationRulesForm.reset();for(const field of notificationRulesForm.elements){if(field.name&&notificationRulesDraft?.[field.name]!=null)field.value=notificationRulesDraft[field.name];}$('notificationRulesStatus').textContent='';}
+$('notificationRulesBack').onclick=$('notificationRulesCancel').onclick=()=>window.tsNavigate('admGeralParametros');
+notificationRulesForm.onsubmit=e=>{e.preventDefault();if(!admin.isOwner)return;notificationRulesDraft=Object.fromEntries(new FormData(notificationRulesForm));$('notificationRulesStatus').textContent='Prévia salva nesta sessão. Nenhum alerta vigente foi alterado.';};
 const admGeral=installOwnerNavigation({
  isOwner:()=>admin.isOwner,
  selectManagementTab,
- onRouteChange:section=>{if(section==='paymentrules')loadPaymentRules();if(!section)paymentRulesDraft=null;if(section==='driverrules')loadDriverRules();if(!section)driverRulesDraft=null;if(section==='dispatchrules')loadDispatchRules();if(!section)dispatchRulesDraft=null;if(section==='bookingrules')loadBookingRules();else bookingRulesGeneration++;if(!section)bookingRulesDraft=null;if(section==='taxas')loadFees();else closeFee();if(!section)feeDrafts.clear();if(section==='tarifas')loadTariffs();else closeTariff();if(!section)tariffDrafts.clear();operations.setRoute(section);ownerDispatch.setRoute(section);if(section==='categorias'){$('categoryCancel').click();loadCategories();}else{categoryGeneration++;categoryEditing=null;}},
+ onRouteChange:section=>{if(section==='notificationrules')loadNotificationRules();if(!section)notificationRulesDraft=null;if(section==='paymentrules')loadPaymentRules();if(!section)paymentRulesDraft=null;if(section==='driverrules')loadDriverRules();if(!section)driverRulesDraft=null;if(section==='dispatchrules')loadDispatchRules();if(!section)dispatchRulesDraft=null;if(section==='bookingrules')loadBookingRules();else bookingRulesGeneration++;if(!section)bookingRulesDraft=null;if(section==='taxas')loadFees();else closeFee();if(!section)feeDrafts.clear();if(section==='tarifas')loadTariffs();else closeTariff();if(!section)tariffDrafts.clear();operations.setRoute(section);ownerDispatch.setRoute(section);if(section==='categorias'){$('categoryCancel').click();loadCategories();}else{categoryGeneration++;categoryEditing=null;}},
  onReset:ownerDispatch.reset,
  ownerDispatchSnapshot:ownerDispatch.snapshot,
  hasPendingAssignment:()=>[...document.querySelectorAll('.ts-assign-select')].some(select=>
