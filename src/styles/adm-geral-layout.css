@@ -394,3 +394,28 @@ html:not([data-adm-geral-layout="termsrules"]) #admGeralTermsRules{display:none!
 #ts314Admin .fin-record summary strong.fin-pending{color:#e28282}#ts314Admin .fin-record summary strong.fin-paid{color:#83bd97}#ts314Admin .fin-transfer .adm-geral-button{display:block;width:100%;padding:10px 14px;border-radius:12px;min-height:48px;text-align:center}
 
 #ts314Admin .fin-transfer .adm-geral-button{box-sizing:border-box;display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;margin:10px 0 0;padding:10px 12px;line-height:1.25;text-align:center;white-space:normal}
+
+/* Altura útil dos formulários de agendamento e despacho; conteúdo intacto. */
+.app:has(> #clienteInicio.active),
+html[data-adm-geral-layout="despacho"] .app:has(> #home.active > #ownerDispatch:not([hidden])) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+.app:has(> #clienteInicio.active) {
+  padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+}
+html[data-adm-geral-layout="despacho"]:not([data-adm-geral-keyboard]) .app:has(> #home.active > #ownerDispatch:not([hidden])) {
+  padding-bottom: calc(var(--adm-nav-height) + 12px + env(safe-area-inset-bottom, 0px));
+}
+.app > #clienteInicio.active {
+  flex: 1 0 auto;
+}
+html[data-adm-geral-layout="despacho"] .app > #home.active:has(> #ownerDispatch:not([hidden])) {
+  flex: 1 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+html[data-adm-geral-layout="despacho"] #home.active > #ownerDispatch:not([hidden]) {
+  flex: 1 0 auto;
+}
