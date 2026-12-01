@@ -1,7 +1,7 @@
 // Run tools/update-service-worker.py after changing the application shell or its static resources.
 const VERSION = '31-15-r12';
 // BEGIN GENERATED ASSETS
-const REVISION = '7c10701135cb6065';
+const REVISION = '43386662b064add6';
 const ASSETS = {
   "src/modules/admin/owner-live-offers.js": "c07578a17afde361c14baf0580f9fc6d091a43fd665968adca27576461868679",
   "assets/images/splash.webp": "58c1af187e8957e927aafbac1526d4b93305c23f8a152119b998fd7b5336acf2",
@@ -64,7 +64,7 @@ const ASSETS = {
   "src/modules/admin/owner-operations.js": "fdad989711da33e8105841f0abe0b5c0458a8ae194119df25eee17cd4cae4bb5",
   "src/modules/admin/owner-period.js": "5624ff319d01e8a7cee37df5e632b2e2d30e9d31d352626082f976b76ca510c0",
   "src/modules/admin/owner-viewport.js": "e7f6c5e636860410ca8361d28c79fa8fa22cd4be0672840c6f18ba22501162a0",
-  "src/modules/client/index.js": "b25c6945dd5b8481327288cf0a57e59534d9a4fb0f5cf905870b5b3e351e37da",
+  "src/modules/client/index.js": "9bd9b98ce1a288b24a6515d7eb00fda74a5ae0bf372e0e9c2f7cde79c9d35548",
   "src/modules/client/tracking-eligibility.js": "d0d848a4a319ddb51d59d2713e319ef5b55583f09e5ff3645b15b6797e7659e6",
   "src/modules/driver/dashboard.js": "2cebd4e8bf9c83b87c8f3bea586488a137cec7b7c4363443641a8251e5d14588",
   "src/modules/driver/index.js": "1812a70884e398c742c68b2753f04684162b5eec2f264dc87178f91115603015",

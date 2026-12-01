@@ -26,7 +26,7 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
  const value=id=>$(id).value.trim();
  const write=(id,text)=>$(id).textContent=text;
  const activePage=()=>document.querySelector('.view.active')?.id;
- const statusError=(id,err)=>write(id,missingRoutine(err)?'Esta função ainda não está disponível no ambiente de teste.':messageError(err));
+ const statusError=(id,err)=>write(id,id==='ts315FormError'&&err?.rpcName?`Falha em ${err.rpcName}${err.code?' ('+err.code+')':''}: ${messageError(err)}`:missingRoutine(err)?'Esta função ainda não está disponível no ambiente de teste.':messageError(err));
  const firstRow=result=>Array.isArray(result)?result[0]:result;
  const shortId=b=>String(b.id).slice(0,8).toUpperCase();
  const pickup=b=>Date.parse(String(b.pickup_date||'').slice(0,10)+'T'+String(b.pickup_time||'').slice(0,8)+'-03:00');
@@ -44,7 +44,7 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
   const uid=runtime.session?.user?.id;
   const s=await current();
   if(!uid||uid!==s?.user?.id)throw Error('Entre na sua conta para continuar.');
-  return req('/rest/v1/rpc/'+name,{method:'POST',headers:{Authorization:'Bearer '+s.access_token},body:JSON.stringify(params)});
+  try{return await req('/rest/v1/rpc/'+name,{method:'POST',headers:{Authorization:'Bearer '+s.access_token},body:JSON.stringify(params)});}catch(err){throw Object.assign(err instanceof Error?err:new Error(String(err)),{rpcName:name});}
  }
  function openDialog(title,html,kind){
   dialog.classList.toggle('client-booking-terms',kind==='booking-terms');
