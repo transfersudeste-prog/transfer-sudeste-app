@@ -66,6 +66,7 @@ const alerts = {
   driver_disabled: 'Motorista desativado em reserva futura',
   schedule_conflict: 'Conflito de horários',
   queue_failed: 'Falha na distribuição da fila',
+  queue_empty: 'Nenhum motorista disponível', queue_declined: 'Reserva recusada pelos motoristas', queue_no_accept: 'Reserva sem aceite', queue_time: 'Prazo de distribuição insuficiente', queue_price: 'Valor da reserva inválido', driver_accepted: 'Motorista aceitou a reserva', transfer_due: 'Repasse vence hoje', commission_due: 'Comissão vence hoje',
   offer_unanswered: 'Oferta sem resposta do motorista',
   payment_pending: 'Reserva com pagamento pendente',
   commission_overdue: 'Comissão vencida',
@@ -117,14 +118,15 @@ function bookingCard(row, statusLabel, showAmount) {
   return card;
 }
 
-function alertCard(row) {
+function alertCard(row, onOpen, onDelete) {
   const card = element('article', undefined, 'adm-ops-item adm-ops-alert');
   card.dataset.severity = row.severity;
   const content = row.id ? button(undefined, 'adm-ops-alert-action') : element('div', undefined, 'adm-ops-alert-action');
-  if (row.id) content.dataset.admBooking = row.id;
+  if (onOpen) content.addEventListener('click', () => onOpen(row));
+  else if (row.id) content.dataset.admBooking = row.id;
   const head = element('div', undefined, 'adm-ops-item-head');
   head.append(element('strong', alerts[row.code] || 'Alerta operacional'),
-    element('span', row.severity === 1 ? 'Crítico' : row.severity === 2 ? 'Atenção' : 'Pendência', 'adm-ops-tag'));
+    element('span', row.code === 'driver_accepted' ? 'Aceite confirmado' : row.severity === 1 ? 'Crítico' : row.severity === 2 ? 'Atenção' : 'Pendência', 'adm-ops-tag'));
   const text = element('span', undefined, 'adm-ops-alert-text');
   text.append(head);
   const context = [row.id && '#' + shortId(row.id), row.date && date(row.date), row.time, row.driver].filter(Boolean);
@@ -132,10 +134,11 @@ function alertCard(row) {
   content.append(icon(row.code?.includes('overdue') ? 'wallet' : 'bell'), text);
   if (row.id) content.append(icon('right'));
   card.append(content);
+  if (onDelete) { const del = button(undefined, "adm-alert-delete"); del.append(icon("trash")); del.setAttribute("aria-label", "Excluir notificação"); del.onclick = () => onDelete(row,del); card.append(del); }
   return card;
 }
 
-export function installOwnerOperations({current, request, isOwner, startBookingDetail, statusLabel}) {
+export function installOwnerOperations({current, request, isOwner, startBookingDetail, statusLabel, focusBooking}) {
   const root = document.documentElement;
   const byId = id => document.getElementById(id);
   const overview = byId('admGeralOperations');
@@ -236,7 +239,7 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
   const bell = byId('admOpsBell'), badge = byId('admOpsUnread'), alertDialog = byId('admOpsAlertDialog');
   const seen = new Set();
   let alertBusy = false, alertGeneration = 0;
-  const alertKey = row => JSON.stringify([row.code,row.id,row.date,row.time,row.driver,row.severity]);
+  const alertKey = row => row.key || JSON.stringify([row.code,row.id,row.date,row.time,row.driver,row.severity]);
   let alertRows = [];
   function showUnread() {
     const unread = alertRows.filter(row => !seen.has(alertKey(row))).length;
@@ -257,28 +260,49 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
     for (const key of result || []) seen.add(key);
     showUnread();
   }
+  const detailDialog = element('dialog',undefined,'adm-geral-dialog adm-alert-detail');
+  document.body.append(detailDialog);
+  const descriptions = {queue_empty:'Nenhum motorista elegível foi encontrado na fila virtual. A reserva aguarda designação manual.',queue_declined:'Todos os motoristas ofertados recusaram a reserva. Aguarda designação manual.',queue_no_accept:'A distribuição terminou sem aceite. Aguarda designação manual.',queue_time:'Prazo insuficiente ou horário inválido para distribuir a reserva.',queue_price:'Valor ausente ou inválido para distribuição.',queue_failed:'Distribuição interrompida. Motivo específico não identificado.',driver_accepted:'O motorista aceitou a oferta da fila virtual.',payment_pending:'Serviço concluído com saldo de recebimento em aberto.',transfer_due:'Repasse com vencimento hoje.',commission_due:'Comissão com vencimento hoje.',transfer_overdue:'Repasse com prazo vencido.',commission_overdue:'Comissão com prazo vencido.',offer_unanswered:'Uma oferta expirou sem resposta.',no_driver:'Embarque próximo sem motorista designado.',driver_disabled:'Motorista desativado vinculado à reserva.',schedule_conflict:'Possível conflito de horários.',notification_failed:'Falha no envio de uma notificação.'};
+  function showAlertDetail(row) {
+    if (!isOwner()) return;
+    if (alertDialog.open) alertDialog.close();
+    const head=element('header',undefined,'adm-alert-detail-head'), titles=element('div');
+    titles.append(element('h2','Detalhes do alerta'),element('small',row.id?'Reserva #'+shortId(row.id):'Alerta operacional'));
+    const close=button(undefined,'adm-geral-button');close.append(icon('close'));close.setAttribute('aria-label','Fechar');close.onclick=()=>detailDialog.close();head.append(titles,close);
+    const info=element('section',undefined,'adm-alert-info');info.append(element('strong',alerts[row.code]||'Alerta operacional'),element('p',descriptions[row.code]||'Consulte os detalhes da ocorrência.'));
+    if(row.driver)info.append(element('p','Motorista: '+row.driver));
+    if(row.due)info.append(element('p','Vencimento: '+date(row.due)));
+    if(row.amount!=null)info.append(element('p','Valor pendente: '+money.format(row.amount)));
+    const trip=element('section',undefined,'adm-alert-trip');
+    const line=(name,text,cls)=>{const r=element('div',undefined,cls||'');r.append(icon(name),element('span',text));return r;};
+    trip.append(element('strong',[row.id&&'#'+shortId(row.id),row.category==='transfer'?'Transfer':row.category,row.total!=null?money.format(row.total):null].filter(Boolean).join(' · ')),line('pin',row.origin||'Origem indisponível','adm-alert-origin'),line('pin',row.destination||'Destino indisponível','adm-alert-destination'),line('calendar',[date(row.date),row.time].filter(Boolean).join(' · ')));
+    detailDialog.replaceChildren(head,info);
+    if(row.id){detailDialog.append(trip);const open=button('Abrir reserva','primary adm-alert-open');open.onclick=async()=>{open.disabled=true;try{await focusBooking(row.id);detailDialog.close();}catch(e){info.append(element('p','Não foi possível abrir a reserva.'));}finally{open.disabled=false;}};detailDialog.append(open);}
+    detailDialog.showModal();
+  }
+  async function dismissAlert(row,control){
+    if(!isOwner()||!row.key||!confirm('Excluir esta notificação? A reserva será preservada.'))return;
+    control.disabled=true;
+    try{const session=await current();if(!session||!isOwner())return;await request('/rest/v1/rpc/ts_owner_dismiss_alert',{method:'POST',headers:{Authorization:'Bearer '+session.access_token},body:JSON.stringify({p_key:row.key})});alertRows=alertRows.filter(r=>r.key!==row.key);showUnread();renderList(byId('admOpsAlertItems'),alertRows,r=>alertCard(r,showAlertDetail,dismissAlert),'Nenhum alerta.');}catch(e){byId('admOpsAlertStatus').textContent='Não foi possível excluir a notificação.';}finally{control.disabled=false;}
+  }
   async function refreshAlerts() {
     if (!isOwner() || document.hidden || alertBusy) return;
     bell.hidden = false;
     alertBusy = true;
     const generation = alertGeneration;
     try {
-      const base = await query({p_period:'today'});
-      const rows = [];
-      for (let offset=0; offset < Number(base.alertCount || 0);) {
-        const page = await query({p_period:'custom',p_start:base.start,p_end:base.end,p_indicator:'alerts',p_offset:offset});
-        if (!Array.isArray(page.items) || !page.items.length) break;
-        rows.push(...page.items);
-        offset += page.pageSize || page.items.length;
-        if (offset >= page.total) break;
-      }
+      const session = await current();
+      if (!session || !isOwner()) return;
+      const rows = await request('/rest/v1/rpc/ts_owner_alert_feed', {method:'POST',headers:{Authorization:'Bearer '+session.access_token},body:'{}'});
+      if (!Array.isArray(rows)) throw Error('Resposta inválida');
+      rows.sort((a,b)=>a.severity-b.severity);
       if (generation !== alertGeneration || !isOwner()) return;
       alertRows = rows;
       if (alertDialog.open) rows.forEach(row => seen.add(alertKey(row)));
       await syncRead(rows, alertDialog.open, generation);
       if (generation !== alertGeneration || !isOwner()) return;
       showUnread();
-      renderList(byId('admOpsAlertItems'), rows, alertCard, 'Nenhum alerta identificado nas fontes disponíveis.');
+      renderList(byId('admOpsAlertItems'), rows, row=>alertCard(row,showAlertDetail,dismissAlert), 'Nenhum alerta identificado nas fontes disponíveis.');
       byId('admOpsAlertStatus').textContent = '';
     } catch (error) {
       if (generation === alertGeneration && isOwner()) byId('admOpsAlertStatus').textContent = failureText(error);
@@ -558,6 +582,7 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
       setRoute(null);
       alertGeneration++; bell.hidden = true; badge.hidden = true; seen.clear(); alertRows = [];
       if (alertDialog.open) alertDialog.close();
+      if (detailDialog.open) detailDialog.close();
       drill = null;
       snapshot = null;
       appliedRange = null;

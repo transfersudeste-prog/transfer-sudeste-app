@@ -394,6 +394,7 @@ installLiveOffers({current,req,isOwner:()=>admin.isOwner,openBooking:async id=>{
 const selectManagementTab=initManagementTabs(tab=>admGeral.openManagementTab(tab));
 const operations=installOwnerOperations({
  current, request:req, isOwner:()=>admin.isOwner, statusLabel:statusPt,
+ async focusBooking(id){window.tsNavigate("admGeralReservas");await admin.focusBooking(id);},
  async startBookingDetail(id, signal){
   if(!admin.isOwner||!isBookingId(id))throw Error('Reserva indisponível.');
   const session=await current();
