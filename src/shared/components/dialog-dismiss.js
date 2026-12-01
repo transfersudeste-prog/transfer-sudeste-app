@@ -2,7 +2,6 @@
 (function(){
 function setup(){
  const configs=[
- ['ts295Edit','ts295Close','.ts295-panel'],
  ['v292Modal','v292Close','.v292-dialog'],
  ['v292Notice','v292NoticeClose','.dialog'],
  ['driverDetailModal','driverDetailClose','.driver-detail-dialog'],
