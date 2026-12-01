@@ -38,7 +38,7 @@ function ts312Stop(){
 }
 function ts312Active(){return !!(!document.hidden&&admin.allowed&&auth.session?.user?.id&&document.querySelector('#administracao.active'));}
 async function ts312Refresh(){
- if(!ts312Active()||ts312Busy)return;
+ if(!ts312Active()||ts312Busy||admin.drillActive)return;
  // Do not replace a driver's unsaved assignment or an open editing dialog.
  if(document.activeElement?.matches('.ts-assign-select')||Array.from(document.querySelectorAll('.ts-assign-select')).some(el=>el.value!==(admin.rows.find(b=>String(b.id)===el.dataset.booking)?.driver_id||'')))return;
  ts312Busy=true;const uid=auth.session.user.id;ts312Dirty=false;
@@ -394,11 +394,12 @@ const ts315=createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, book
  inviteToken, messageError, money, openAccountArea, openAuth, req, statusPt});
 let dispatchOffers=null;
 try { dispatchOffers=offerFactory?.({runtime,$,bookingDate,bookingMoney,esc,messageError,notify:v292Notify,rpc:ts315.rpc})||null; } catch(error) { console.error('Fila virtual',error); }
-installLiveOffers({current,req,isOwner:()=>admin.isOwner,openBooking:async id=>{window.tsNavigate("admGeralReservas");if(document.documentElement.dataset.admGeralLayout==="reservas")await admin.focusBooking(id);}});
+installLiveOffers({current,req,isOwner:()=>admin.isOwner,openBooking:async id=>{operations.clearReservationResults();window.tsNavigate("admGeralReservas");if(document.documentElement.dataset.admGeralLayout==="reservas")await admin.focusBooking(id);}});
 const selectManagementTab=initManagementTabs(tab=>admGeral.openManagementTab(tab));
 const operations=installOwnerOperations({
  current, request:req, isOwner:()=>admin.isOwner, statusLabel:statusPt,
- async focusBooking(id){window.tsNavigate("admGeralReservas");await admin.focusBooking(id);},
+ showReservationDrill:(ids,host,signal)=>admin.showDrill(ids,host,signal), clearReservationDrill:()=>admin.clearDrill(),
+ async focusBooking(id){operations.clearReservationResults();window.tsNavigate("admGeralReservas");await admin.focusBooking(id);},
  async startBookingDetail(id, signal){
   if(!admin.isOwner||!isBookingId(id))throw Error('Reserva indisponível.');
   const session=await current();

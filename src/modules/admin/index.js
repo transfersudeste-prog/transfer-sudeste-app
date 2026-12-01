@@ -63,6 +63,7 @@ async function tsCheckAdmin(){
 }
 async function tsLoadAdmin(){
  if(!tsAdminAllowed)return;
+ if(drillIds!==null){window.dispatchEvent(new Event("ts-reservation-drill-refresh"));return;}
  const target=$('adminBookings');target.textContent='Carregando reservas…';
  try{
   const s=await current();if(!s)throw Error('Sessão expirada. Entre novamente.');
@@ -71,17 +72,19 @@ async function tsLoadAdmin(){
    req('/rest/v1/bookings?select=*&deleted_at=is.null&order=created_at.desc&limit=150',{headers}),
    req('/rest/v1/rpc/admin_list_drivers',{method:'POST',headers,body:'{}'})
   ]);
-  if(!tsAdminAllowed||runtime.session?.user?.id!==s.user.id)return;tsAdminRows=Array.isArray(bookings)?bookings:[];
+  if(!tsAdminAllowed||runtime.session?.user?.id!==s.user.id||drillIds!==null)return;tsAdminRows=Array.isArray(bookings)?bookings:[];
   tsAdminDrivers=Array.isArray(drivers)?drivers:[];
   await tsLoadDriverLookup(tsAdminRows);if(!tsAdminAllowed||runtime.session?.user?.id!==s.user.id)return;tsRenderAdmin();runtime.lastAdminSync=Date.now();
  }catch(e){target.textContent='Não foi possível carregar reservas: '+messageError(e)}
 }
-let liveFocus=null;
+let liveFocus=null, drillIds=null;
+const drillNodes=[$("adminBookings"),$("adminResPages")];
+const drillAnchors=drillNodes.map(n=>{const a=document.createComment("reservation-list-home");n.before(a);return a});
 function tsRenderAdmin(){
  const filter=ownerReservations()?resStatus:$('adminFilter').value,term=($('adminSearch').value||'').trim().toLocaleLowerCase('pt-BR');
  const compact=ownerReservations();
  const range=compact?ownerPeriod(resPeriod,resDates):null;
- const rows=tsAdminRows.filter(b=>liveFocus?b.id===liveFocus:(compact?(b.pickup_date>=range.start&&b.pickup_date<=range.end):(!tsCalSelected||b.pickup_date===tsCalSelected))&&(filter==='all'||b.booking_status===filter)&&(!term||[b.client_name,b.origin,b.destination,b.id,b.client_phone,b.flight_number].some(v=>String(v||'').toLocaleLowerCase('pt-BR').includes(term))));
+ const rows=drillIds!==null?drillIds.map(id=>tsAdminRows.find(b=>b.id===id)).filter(Boolean):tsAdminRows.filter(b=>liveFocus?b.id===liveFocus:(compact?(b.pickup_date>=range.start&&b.pickup_date<=range.end):(!tsCalSelected||b.pickup_date===tsCalSelected))&&(filter==='all'||b.booking_status===filter)&&(!term||[b.client_name,b.origin,b.destination,b.id,b.client_phone,b.flight_number].some(v=>String(v||'').toLocaleLowerCase('pt-BR').includes(term))));
  const pending=tsAdminRows.filter(b=>b.booking_status==='pending').length;
  const unassigned=tsAdminRows.filter(b=>!b.driver_id).length;
  const priced=tsAdminRows.filter(b=>b.total_amount!=null);
@@ -201,6 +204,18 @@ return {
  get allowed(){return tsAdminAllowed},
  set allowed(value){tsAdminAllowed=value;if(!value)ownerUserId=null},
  get isOwner(){return tsAdminAllowed&&ownerUserId!==null&&ownerUserId===runtime.session?.user?.id},
+ get drillActive(){return drillIds!==null},
+ async showDrill(ids,host,signal){
+  const session=await current();if(!session||!this.isOwner||signal.aborted)return;
+  const headers={Authorization:"Bearer "+session.access_token};
+  const batches=[];for(let i=0;i<ids.length;i+=50)batches.push(ids.slice(i,i+50));
+  const [drivers,...parts]=await Promise.all([req("/rest/v1/rpc/admin_list_drivers",{method:"POST",headers,body:"{}",signal}),...batches.map(batch=>req("/rest/v1/bookings?select=*&deleted_at=is.null&id=in.("+batch.join(",")+")",{headers,signal}))]);
+  const full=parts.flat();await tsLoadDriverLookup(full);if(signal.aborted||!this.isOwner||runtime.session?.user?.id!==session.user.id)return;
+  if(JSON.stringify(drillIds)!==JSON.stringify(ids)){resetRes();drillIds=ids;}
+  tsAdminRows=tsAdminRows.filter(b=>!ids.includes(b.id)).concat(full);tsAdminDrivers=drivers;
+  host.append(...drillNodes);tsRenderAdmin();
+ },
+ clearDrill(){if(drillIds===null)return;drillIds=null;drillNodes.forEach((n,i)=>drillAnchors[i].after(n));resetRes();tsRenderAdmin();},
  get rows(){return tsAdminRows},
  set rows(value){tsAdminRows=value},
  get drivers(){return tsAdminDrivers},

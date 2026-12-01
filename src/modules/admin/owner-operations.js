@@ -138,7 +138,7 @@ function alertCard(row, onOpen, onDelete) {
   return card;
 }
 
-export function installOwnerOperations({current, request, isOwner, startBookingDetail, statusLabel, focusBooking}) {
+export function installOwnerOperations({current, request, isOwner, startBookingDetail, statusLabel, focusBooking, showReservationDrill, clearReservationDrill}) {
   const root = document.documentElement;
   const byId = id => document.getElementById(id);
   const overview = byId('admGeralOperations');
@@ -373,6 +373,7 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
   }
 
   function removeResults() {
+    clearReservationDrill();
     delete root.dataset.admGeralResults;
     results.remove();
   }
@@ -394,7 +395,7 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
     if (!quiet) {
       resultAction('retry').hidden = true;
       resultStatus.textContent = 'Carregando registros…';
-      if (!selected.offset) resultList.replaceChildren();
+      if (!selected.offset && selected.section!=='reservas') resultList.replaceChildren();
       selected.lastPage = null;
     }
     try {
@@ -404,6 +405,17 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
       }, controller.signal);
       if (loading !== controller || !isOwner()) return;
       if (!Array.isArray(data?.items)) throw Error('Resposta inválida');
+      if(selected.section==='reservas') {
+        const items=[...data.items];let offset=data.pageSize;
+        while(offset<data.total){if(!Number.isFinite(offset)||offset<=0)throw Error('Paginação inválida');const next=await query({p_period:'custom',p_start:selected.range.start,p_end:selected.range.end,p_indicator:selected.key,p_offset:offset},controller.signal);if(!Array.isArray(next.items)||!next.pageSize)throw Error('Resposta inválida');items.push(...next.items);offset+=next.pageSize;}
+        if(loading!==controller||!isOwner())return;
+        const ids=[...new Set(items.map(r=>r.id).filter(isBookingId))];
+        await showReservationDrill(ids,resultList,controller.signal);
+        if(loading!==controller)return;
+        selected.lastPage=JSON.stringify(items);selected.hasMore=false;
+        resultStatus.textContent=`${count.format(ids.length)} registros`;
+        resultAction('retry').hidden=true;return;
+      }
       const isDriver = drivers.includes(selected.key);
       const makeItem = isDriver ? row => element('p', row.name || 'Motorista', 'adm-ops-item') :
         selected.key === 'alerts' ? alertCard : row => bookingCard(row, statusLabel, metrics.get(selected.key)?.financial);
@@ -519,7 +531,7 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
   }
   function refreshDashboard() {
     if (document.hidden || !isOwner()) return;
-    if (drill) void loadResults(true);
+    if (drill) {if(drill.section==='reservas' && (document.querySelector('#adminBookings dialog[open]')||document.querySelector('#ts295Edit:not(.hidden)')))return;void loadResults(true);}
     else void loadSnapshot(true);
   }
 
@@ -573,10 +585,12 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
   });
   document.addEventListener('visibilitychange', refreshSoon);
   window.addEventListener('online', refreshSoon);
+  window.addEventListener("ts-reservation-drill-refresh",()=>{if(drill?.section==="reservas")void loadResults();});
   setInterval(refreshDashboard, 600_000);
   setInterval(refreshAlerts, 15_000);
   return {
     setRoute,
+    clearReservationResults(){if(drill?.section==="reservas")closeResults("clear");},
     refreshSoon,
     reset() {
       setRoute(null);

@@ -24,7 +24,7 @@ html[data-adm-geral-results="financeiro"] #financeiro > :is(#admGeralFinanceLink
 }
 
 .adm-ops-intro button { align-self: center; min-width: var(--adm-touch); padding: 5px; border-radius: 10px; }
-.adm-ops-dashboard svg, .adm-ops-results svg { width: 18px; height: 18px; color: var(--adm-gold); vertical-align: middle; }
+.adm-ops-dashboard svg, .adm-ops-results svg:not(#adminBookings svg) { width: 18px; height: 18px; color: var(--adm-gold); vertical-align: middle; }
 
 .adm-ops-filters {
   display: grid;
