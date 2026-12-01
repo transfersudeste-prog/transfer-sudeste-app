@@ -190,10 +190,9 @@ $('adminRefresh').onclick=()=>{resetRes();tsLoadAdmin()};
  $('adminResNext').onclick=()=>{resPage++;resExpanded.clear();tsRenderAdmin()};
  document.querySelectorAll('[data-res-period]').forEach(btn=>btn.onclick=()=>{resPeriod=btn.dataset.resPeriod;document.querySelectorAll('[data-res-period]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));resetRes();tsRenderAdmin()});
  $('adminResCustom').onclick=()=>{const f=$('adminResFilters');f.hidden=!f.hidden;};
- $('adminResApply').onclick=()=>{const iso=v=>v.split('/').reverse().join('-');const start=iso($('adminResStart').value),end=iso($('adminResEnd').value);if(start||end){try{ownerPeriod('custom',{start,end});}catch(e){alert(e.message);return}resPeriod='custom';resDates={start,end};document.querySelectorAll('[data-res-period]').forEach(b=>b.setAttribute('aria-pressed','false'));}resStatus=$('adminFilter').value;$('adminResFilters').hidden=true;resetRes();tsRenderAdmin()};
+ $('adminResApply').onclick=()=>{const iso=v=>v;const start=iso($('adminResStart').value),end=iso($('adminResEnd').value);if(start||end){try{ownerPeriod('custom',{start,end});}catch(e){alert(e.message);return}resPeriod='custom';resDates={start,end};document.querySelectorAll('[data-res-period]').forEach(b=>b.setAttribute('aria-pressed','false'));}resStatus=$('adminFilter').value;$('adminResFilters').hidden=true;resetRes();tsRenderAdmin()};
  $('adminBookings').addEventListener('click',e=>{const t=e.target.closest('[data-res-toggle]');if(t){const id=t.dataset.resToggle;if(resExpanded.has(id))resExpanded.delete(id);else resExpanded.add(id);t.setAttribute('aria-expanded',String(resExpanded.has(id)));t.nextElementSibling.hidden=!resExpanded.has(id);return}const a=e.target.closest('[data-res-assign]');if(a){a.closest('article').querySelector('dialog').showModal();return}if(e.target.closest('.res-close'))e.target.closest('dialog').close()});
 $('adminFilter').onchange=()=>{if(!ownerReservations()){resetRes();tsRenderAdmin()}};
-for(const id of ['adminResStart','adminResEnd'])$(id).addEventListener('input',e=>{const v=e.target.value.replace(/\D/g,'').slice(0,8);e.target.value=v.replace(/^(\d{2})(\d)/,'$1/$2').replace(/^(\d{2}\/\d{2})(\d)/,'$1/$2')});
 $('adminSearch').oninput=()=>{resetRes();tsRenderAdmin()};
 
 // Etapa 144: convite, cadastro, revisão e aprovação.
