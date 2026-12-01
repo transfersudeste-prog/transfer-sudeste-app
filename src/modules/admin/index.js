@@ -5,7 +5,7 @@ export function createAdmin({runtime, $, bookingDate, bookingMoney, bookingStops
 let tsAdminAllowed=false,tsAdminRows=[],tsAdminDrivers=[];
 let ownerUserId=null;
 let resPage=0,resPeriod='today',resDates={},resExpanded=new Set();
-const ownerReservations=()=>document.documentElement.dataset.admGeralLayout==='reservas';
+const ownerReservations=()=>tsAdminAllowed&&ownerUserId!==null&&ownerUserId===runtime.session?.user?.id;
 const resetRes=()=>{liveFocus=null;resPage=0;resExpanded.clear();};
 let tsCalMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1),tsCalSelected='';
 const tsAdminNavigate=window.tsNavigate;
