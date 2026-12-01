@@ -60,6 +60,7 @@ export function metricDestination(key) {
   return null;
 }
 
+const usesReservationCards = key => !drivers.includes(key) && key !== 'alerts';
 const listNames = {alerts: 'Alertas operacionais', upcoming: 'Próximos embarques'};
 const alerts = {
   no_driver: 'Embarque próximo sem motorista',
@@ -92,30 +93,6 @@ function button(text, className) {
   const node = element('button', text, className);
   node.type = 'button';
   return node;
-}
-
-function detailButton(row, text) {
-  const node = button(text, 'adm-geral-button adm-ops-detail-link');
-  node.dataset.admBooking = row.id;
-  node.append(icon('right'));
-  node.setAttribute('aria-label', `Detalhes da reserva ${shortId(row.id)}`);
-  return node;
-}
-
-function bookingCard(row, statusLabel, showAmount) {
-  const card = element('article', undefined, 'adm-ops-item');
-  const head = element('div', undefined, 'adm-ops-item-head');
-  const state = row.status === 'confirmed' ? (row.driver ? 'Designada' : 'Sem motorista') : statusLabel(row.status);
-  head.append(element('strong', `${row.category || 'Serviço'} · ${row.time || 'Sem horário'}`),
-    element('span', state, 'adm-ops-tag'));
-  const meta = element('p', `#${shortId(row.id)} · ${row.basisDate ? 'Competência ' + date(row.basisDate) : date(row.date)}`, 'adm-ops-booking-meta');
-  const trip = element('p', `${row.origin || 'Origem indisponível'} → ${row.destination || 'Destino indisponível'}`, 'adm-ops-trip');
-  const cost = showAmount ? row.amount : row.total;
-  const footer = element('div', undefined, 'adm-ops-item-head');
-  footer.append(element('span', row.driver || 'Aguardando designação', 'adm-ops-booking-meta'),
-    element('strong', cost == null ? 'Valor indisponível' : money.format(cost), 'adm-ops-money'));
-  card.append(head, meta, trip, footer, detailButton(row, 'Gerenciar reserva'));
-  return card;
 }
 
 function alertCard(row, onOpen, onDelete) {
@@ -395,7 +372,7 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
     if (!quiet) {
       resultAction('retry').hidden = true;
       resultStatus.textContent = 'Carregando registros…';
-      if (!selected.offset && selected.section!=='reservas') resultList.replaceChildren();
+      if (!selected.offset && !usesReservationCards(selected.key)) resultList.replaceChildren();
       selected.lastPage = null;
     }
     try {
@@ -405,11 +382,12 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
       }, controller.signal);
       if (loading !== controller || !isOwner()) return;
       if (!Array.isArray(data?.items)) throw Error('Resposta inválida');
-      if(selected.section==='reservas') {
+      if(usesReservationCards(selected.key)) {
         const items=[...data.items];let offset=data.pageSize;
         while(offset<data.total){if(!Number.isFinite(offset)||offset<=0)throw Error('Paginação inválida');const next=await query({p_period:'custom',p_start:selected.range.start,p_end:selected.range.end,p_indicator:selected.key,p_offset:offset},controller.signal);if(!Array.isArray(next.items)||!next.pageSize)throw Error('Resposta inválida');items.push(...next.items);offset+=next.pageSize;}
         if(loading!==controller||!isOwner())return;
         const ids=[...new Set(items.map(r=>r.id).filter(isBookingId))];
+        if(items.length && !ids.length) throw Error("Reservas indisponíveis");
         await showReservationDrill(ids,resultList,controller.signal);
         if(loading!==controller)return;
         selected.lastPage=JSON.stringify(items);selected.hasMore=false;
@@ -418,7 +396,7 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
       }
       const isDriver = drivers.includes(selected.key);
       const makeItem = isDriver ? row => element('p', row.name || 'Motorista', 'adm-ops-item') :
-        selected.key === 'alerts' ? alertCard : row => bookingCard(row, statusLabel, metrics.get(selected.key)?.financial);
+        row => alertCard(row);
       const pageKey = JSON.stringify(data.items);
       if (selected.lastPage !== pageKey) {
         if (selected.offset) resultList.append(...data.items.map(makeItem));
@@ -460,6 +438,9 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
     const section = Object.keys(contextualDestinations).find(item => contextualDestinations[item] === destination) || 'inicio';
     if (destination) window.tsNavigate(destination);
     if (route !== section) return;
+    stopLoading();
+    clearReservationDrill();
+    resultList.replaceChildren();
     drill = {key, section, range: {...appliedRange}, offset: 0, pageSize: 0};
     resultTitle.textContent = listNames[key] || metric.label;
     results.querySelector('[data-adm-results-period]').textContent =
@@ -531,7 +512,7 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
   }
   function refreshDashboard() {
     if (document.hidden || !isOwner()) return;
-    if (drill) {if(drill.section==='reservas' && (document.querySelector('#adminBookings dialog[open]')||document.querySelector('#ts295Edit:not(.hidden)')))return;void loadResults(true);}
+    if (drill) {if(usesReservationCards(drill.key) && (document.querySelector('#adminBookings dialog[open]')||document.querySelector('#ts295Edit:not(.hidden)')))return;void loadResults(true);}
     else void loadSnapshot(true);
   }
 
@@ -585,12 +566,12 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
   });
   document.addEventListener('visibilitychange', refreshSoon);
   window.addEventListener('online', refreshSoon);
-  window.addEventListener("ts-reservation-drill-refresh",()=>{if(drill?.section==="reservas")void loadResults();});
+  window.addEventListener("ts-reservation-drill-refresh",()=>{if(drill && usesReservationCards(drill.key))void loadResults();});
   setInterval(refreshDashboard, 600_000);
   setInterval(refreshAlerts, 15_000);
   return {
     setRoute,
-    clearReservationResults(){if(drill?.section==="reservas")closeResults("clear");},
+    clearReservationResults(){if(drill && usesReservationCards(drill.key))closeResults("clear");},
     refreshSoon,
     reset() {
       setRoute(null);

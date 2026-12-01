@@ -82,7 +82,7 @@ const drillNodes=[$("adminBookings"),$("adminResPages")];
 const drillAnchors=drillNodes.map(n=>{const a=document.createComment("reservation-list-home");n.before(a);return a});
 function tsRenderAdmin(){
  const filter=ownerReservations()?resStatus:$('adminFilter').value,term=($('adminSearch').value||'').trim().toLocaleLowerCase('pt-BR');
- const compact=ownerReservations();
+ const compact=drillIds!==null||ownerReservations();
  const range=compact?ownerPeriod(resPeriod,resDates):null;
  const rows=drillIds!==null?drillIds.map(id=>tsAdminRows.find(b=>b.id===id)).filter(Boolean):tsAdminRows.filter(b=>liveFocus?b.id===liveFocus:(compact?(b.pickup_date>=range.start&&b.pickup_date<=range.end):(!tsCalSelected||b.pickup_date===tsCalSelected))&&(filter==='all'||b.booking_status===filter)&&(!term||[b.client_name,b.origin,b.destination,b.id,b.client_phone,b.flight_number].some(v=>String(v||'').toLocaleLowerCase('pt-BR').includes(term))));
  const pending=tsAdminRows.filter(b=>b.booking_status==='pending').length;
