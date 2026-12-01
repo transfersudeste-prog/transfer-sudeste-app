@@ -1,3 +1,4 @@
+import {installLiveOffers} from "../modules/admin/owner-live-offers.js";
 import {createOwnerFinance} from '../modules/admin/owner-finance.js';
 import {dispatchOffersEnabled} from './features.js';
 import {createRealtimeConnection} from './realtime/connection.js';
@@ -389,6 +390,7 @@ const ts315=createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, book
  inviteToken, messageError, money, openAccountArea, openAuth, req, statusPt});
 let dispatchOffers=null;
 try { dispatchOffers=offerFactory?.({runtime,$,bookingDate,bookingMoney,esc,messageError,notify:v292Notify,rpc:ts315.rpc})||null; } catch(error) { console.error('Fila virtual',error); }
+installLiveOffers({current,req,isOwner:()=>admin.isOwner,openBooking:async id=>{window.tsNavigate("admGeralReservas");if(document.documentElement.dataset.admGeralLayout==="reservas")await admin.focusBooking(id);}});
 const selectManagementTab=initManagementTabs(tab=>admGeral.openManagementTab(tab));
 const operations=installOwnerOperations({
  current, request:req, isOwner:()=>admin.isOwner, statusLabel:statusPt,

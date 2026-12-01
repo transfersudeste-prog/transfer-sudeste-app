@@ -6,7 +6,7 @@ let tsAdminAllowed=false,tsAdminRows=[],tsAdminDrivers=[];
 let ownerUserId=null;
 let resPage=0,resPeriod='today',resDates={},resExpanded=new Set();
 const ownerReservations=()=>document.documentElement.dataset.admGeralLayout==='reservas';
-const resetRes=()=>{resPage=0;resExpanded.clear();};
+const resetRes=()=>{liveFocus=null;resPage=0;resExpanded.clear();};
 let tsCalMonth=new Date(new Date().getFullYear(),new Date().getMonth(),1),tsCalSelected='';
 const tsAdminNavigate=window.tsNavigate;
 window.tsNavigate=id=>{
@@ -75,11 +75,12 @@ async function tsLoadAdmin(){
   await tsLoadDriverLookup(tsAdminRows);if(!tsAdminAllowed||runtime.session?.user?.id!==s.user.id)return;tsRenderAdmin();runtime.lastAdminSync=Date.now();
  }catch(e){target.textContent='Não foi possível carregar reservas: '+messageError(e)}
 }
+let liveFocus=null;
 function tsRenderAdmin(){
  const filter=$('adminFilter').value,term=($('adminSearch').value||'').trim().toLocaleLowerCase('pt-BR');
  const compact=ownerReservations();
  const range=compact?ownerPeriod(resPeriod,resDates):null;
- const rows=tsAdminRows.filter(b=>(compact?(b.pickup_date>=range.start&&b.pickup_date<=range.end):(!tsCalSelected||b.pickup_date===tsCalSelected))&&(filter==='all'||b.booking_status===filter)&&(!term||[b.client_name,b.origin,b.destination,b.id,b.client_phone,b.flight_number].some(v=>String(v||'').toLocaleLowerCase('pt-BR').includes(term))));
+ const rows=tsAdminRows.filter(b=>liveFocus?b.id===liveFocus:(compact?(b.pickup_date>=range.start&&b.pickup_date<=range.end):(!tsCalSelected||b.pickup_date===tsCalSelected))&&(filter==='all'||b.booking_status===filter)&&(!term||[b.client_name,b.origin,b.destination,b.id,b.client_phone,b.flight_number].some(v=>String(v||'').toLocaleLowerCase('pt-BR').includes(term))));
  const pending=tsAdminRows.filter(b=>b.booking_status==='pending').length;
  const unassigned=tsAdminRows.filter(b=>!b.driver_id).length;
  const priced=tsAdminRows.filter(b=>b.total_amount!=null);
@@ -115,9 +116,10 @@ function tsRenderAdmin(){
  const footer=legacy.slice(legacy.indexOf('<div class="ts-booking-footer">'),legacy.lastIndexOf('</article>')).replace(/<button type="button" class="v292-open-admin"[^>]*>.*?<\/button>/,'').replace('<div class="ts-booking-footer">',`<div class="ts-booking-footer"><button type="button" class="res-driver ${b.driver_id?'assigned':'unassigned'}" data-res-assign="${esc(id)}" aria-label="Designar motorista">${icon('chauffeur')}</button>`);
  const assign=legacy.slice(legacy.indexOf('<div class="ts-assign">'),legacy.indexOf('<div class="ts-booking-footer">'));
  const category=({transfer:'Transfer',city_tour:'City Tour',hourly_driver:'Motorista à disposição',wedding:'Casamento'})[String(b.service_type).toLowerCase()]||b.service_type||'Transfer';
- return `<article class="ts-booking res-compact"><button type="button" class="res-toggle" data-res-toggle="${esc(id)}" aria-expanded="${resExpanded.has(id)}"><div class="res-top"><span class="ts-booking-id">#${esc(shortId)} · ${esc(category)}</span><span class="ts-status ${badgeClass}">${esc(statusPt(b.booking_status))}</span></div><div class="res-trip"><div><span>○ ${esc(b.origin||'Não informada')}</span><span>● ${esc(b.destination||'Não informado')}</span></div><strong>${esc(bookingMoney(b.total_amount))}</strong></div><div class="res-top"><span>◷ ${esc(date)} · ${esc(time)}</span><span class="res-chevron">${icon('down')}</span></div><span class="res-payment ${String(b.payment_status).toLowerCase()==='paid'?'paid':'pending'}">Pagamento: ${esc(statusPt(b.payment_status))}</span></button><div class="res-expanded" ${resExpanded.has(id)?'':'hidden'}>${bookingDetails(b,true)}${runtime.dispatchOffers?'<div class="ts-queue-booking" data-queue-booking="'+esc(id)+'" hidden></div>':''}</div>${footer}<dialog class="res-assign-dialog"><button type="button" class="res-close" aria-label="Fechar">×</button>${assign}</dialog></article>`;
+ return `<article class="ts-booking res-compact"><button type="button" class="res-toggle" data-res-toggle="${esc(id)}" aria-expanded="${resExpanded.has(id)}"><div class="res-top"><span class="ts-booking-id">#${esc(shortId)} · ${esc(category)}</span><span class="ts-status ${badgeClass}">${esc(statusPt(b.booking_status))}</span></div><div class="res-trip"><div><span>○ ${esc(b.origin||'Não informada')}</span><span>● ${esc(b.destination||'Não informado')}</span></div><strong>${esc(bookingMoney(b.total_amount))}</strong></div><div class="res-top"><span>◷ ${esc(date)} · ${esc(time)}</span><span class="res-chevron">${icon('down')}</span></div><span class="res-payment ${String(b.payment_status).toLowerCase()==='paid'?'paid':'pending'}">Pagamento: ${esc(statusPt(b.payment_status))}</span></button><div class="res-expanded" ${resExpanded.has(id)?'':'hidden'}>${bookingDetails(b,true)}${runtime.dispatchOffers?'<div class="ts-queue-booking" data-queue-booking="'+esc(id)+'" hidden></div>':''}</div><div data-owner-live-offer="${esc(id)}" hidden></div>${footer}<dialog class="res-assign-dialog"><button type="button" class="res-close" aria-label="Fechar">×</button>${assign}</dialog></article>`;
  }).join(''):'<div class="ts-empty">Nenhuma reserva encontrada. Ajuste a busca ou os filtros.</div>';
  runtime.dispatchOffers?.renderAdminRows();
+ window.dispatchEvent(new Event("ts-owner-reservations-rendered"));
 }
 
 // V30.1 — Compartilhamento operacional exclusivo da Gestão.
@@ -202,6 +204,7 @@ return {
  set rows(value){tsAdminRows=value},
  get drivers(){return tsAdminDrivers},
  set drivers(value){tsAdminDrivers=value},
+ async focusBooking(id){const session=await current();if(!session||!this.isOwner)return;const rows=await req("/rest/v1/bookings?select=*&deleted_at=is.null&id=eq."+encodeURIComponent(id),{headers:{Authorization:"Bearer "+session.access_token}});if(!this.isOwner||runtime.session?.user?.id!==session.user.id||!rows?.length)return;tsAdminRows=tsAdminRows.filter(b=>b.id!==id).concat(rows);liveFocus=id;resPage=0;resExpanded.add(id);tsRenderAdmin();$("adminBookings").scrollIntoView({block:"start"});},
  render:tsRenderAdmin,
  updateNavigation:ts299Nav,
  refresh:tsLoadAdmin,
