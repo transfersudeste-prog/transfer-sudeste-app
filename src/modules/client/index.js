@@ -48,6 +48,7 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
  }
  function openDialog(title,html,kind){
   dialog.classList.toggle('client-booking-terms',kind==='booking-terms');
+  dialog.classList.toggle('driver-ratings-dialog',kind==='driver-ratings');
   write('ts315DialogTitle',title);
   dialogBody.innerHTML=html;
   if(!dialog.open)dialog.showModal();
@@ -1512,7 +1513,7 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
   const host=openDialog('Avaliações de motoristas',`<label for="ts315RatingsDriver">Motorista</label>
    <select id="ts315RatingsDriver"><option value="">Todos os motoristas</option>
     ${runtime.admin.drivers.map(d=>`<option value="${esc(d.driver_id)}">${esc(d.full_name||d.driver_id)}</option>`).join('')}</select>
-   <div id="ts315AdminRatings" aria-live="polite"></div>`);
+   <div id="ts315AdminRatings" aria-live="polite"></div>`,'driver-ratings');
   const select=host.querySelector('select');
   if(driverId)select.value=driverId;
   let loadSequence=0;
@@ -1524,12 +1525,12 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
     const result=await rpc('ts_admin_list_driver_ratings',{p_driver_id:select.value||null});
     if(uid!==runtime.session?.user?.id||sequence!==loadSequence||!runtime.admin.allowed)return;
     const rows=result?.ratings??result;
-    target.innerHTML=(Array.isArray(rows)?rows:[]).map(r=>`<div class="f314card">
-     <h3>${esc(r.driver_name||r.driver_full_name||runtime.admin.drivers.find(d=>d.driver_id===r.driver_id)?.full_name||'Motorista')} · ${esc(r.rating)} de 5</h3>
-     ${r.booking_id?field('Reserva','#'+shortId({id:r.booking_id})):''}
-     ${r.created_at?field('Data',new Date(r.created_at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})):''}
-     ${Array.isArray(r.compliments)&&r.compliments.length?field('Elogios',r.compliments.join(' · ')):''}
-     ${r.comment?field('Comentário',r.comment):''}</div>`).join('')||'<p class="soft-note">Nenhuma avaliação encontrada.</p>';
+    const list=Array.isArray(rows)?rows:[];
+    const valid=list.filter(r=>r.rating!=null&&Number.isFinite(Number(r.rating))&&Number(r.rating)>=1&&Number(r.rating)<=5);
+    const avg=valid.length?valid.reduce((sum,r)=>sum+Number(r.rating),0)/valid.length:0;
+    const stars=n=>`<span class="driver-rating-stars" aria-label="${esc(n)} de 5 estrelas">${Array.from({length:5},(_,i)=>`<span style="--star-fill:${Math.max(0,Math.min(100,(Number(n)-i)*100))}%">★</span>`).join('')}</span>`;
+    target.innerHTML=list.length?`<div class="driver-rating-overview"><div><small>Avaliação geral</small><strong>${valid.length?avg.toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1}):'—'} ${stars(avg)}</strong></div><div><strong>${list.length}</strong><small>Avaliações</small></div></div>`+list.map(r=>`<details class="driver-rating-card"><summary><span class="driver-rating-id">${r.booking_id?'#'+esc(shortId({id:r.booking_id})):'Avaliação'}</span>${icon('down')} ${!select.value?`<span class="driver-rating-name">${esc(r.driver_name||r.driver_full_name||runtime.admin.drivers.find(d=>d.driver_id===r.driver_id)?.full_name||'Motorista')}</span>`:''}<span>${stars(r.rating)}</span><small>${r.created_at?esc(new Date(r.created_at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})):''}</small></summary><div class="driver-rating-body">${Array.isArray(r.compliments)&&r.compliments.length?`<strong>Elogios recebidos</strong><div class="driver-rating-tags">${r.compliments.map(c=>`<span>${esc(c)}</span>`).join('')}</div>`:''}${r.comment?`<strong>Comentário</strong><p>${esc(r.comment)}</p>`:''}${!r.comment&&!r.compliments?.length?'<p>Sem comentários ou elogios.</p>':''}</div></details>`).join(''):'<p class="soft-note">Nenhuma avaliação encontrada.</p>';
+
    }catch(err){if(sequence===loadSequence)target.textContent=messageError(err)}
   }
   select.onchange=()=>void load();
