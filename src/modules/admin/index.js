@@ -4,6 +4,7 @@ export function createAdmin({runtime, $, bookingDate, bookingMoney, bookingStops
  money, req, statusPt, tsDriverMini, tsLoadDriverLookup, bookingDetails}) {
 let tsAdminAllowed=false,tsAdminRows=[],tsAdminDrivers=[];
 let ownerUserId=null;
+let resStatus='all';
 let resPage=0,resPeriod='today',resDates={},resExpanded=new Set();
 const ownerReservations=()=>tsAdminAllowed&&ownerUserId!==null&&ownerUserId===runtime.session?.user?.id;
 const resetRes=()=>{liveFocus=null;resPage=0;resExpanded.clear();};
@@ -77,7 +78,7 @@ async function tsLoadAdmin(){
 }
 let liveFocus=null;
 function tsRenderAdmin(){
- const filter=$('adminFilter').value,term=($('adminSearch').value||'').trim().toLocaleLowerCase('pt-BR');
+ const filter=ownerReservations()?resStatus:$('adminFilter').value,term=($('adminSearch').value||'').trim().toLocaleLowerCase('pt-BR');
  const compact=ownerReservations();
  const range=compact?ownerPeriod(resPeriod,resDates):null;
  const rows=tsAdminRows.filter(b=>liveFocus?b.id===liveFocus:(compact?(b.pickup_date>=range.start&&b.pickup_date<=range.end):(!tsCalSelected||b.pickup_date===tsCalSelected))&&(filter==='all'||b.booking_status===filter)&&(!term||[b.client_name,b.origin,b.destination,b.id,b.client_phone,b.flight_number].some(v=>String(v||'').toLocaleLowerCase('pt-BR').includes(term))));
@@ -116,7 +117,7 @@ function tsRenderAdmin(){
  const footer=legacy.slice(legacy.indexOf('<div class="ts-booking-footer">'),legacy.lastIndexOf('</article>')).replace(/<button type="button" class="v292-open-admin"[^>]*>.*?<\/button>/,'').replace('<div class="ts-booking-footer">',`<div class="ts-booking-footer"><button type="button" class="res-driver ${b.driver_id?'assigned':'unassigned'}" data-res-assign="${esc(id)}" aria-label="Designar motorista">${icon('chauffeur')}</button>`);
  const assign=legacy.slice(legacy.indexOf('<div class="ts-assign">'),legacy.indexOf('<div class="ts-booking-footer">'));
  const category=({transfer:'Transfer',city_tour:'City Tour',hourly_driver:'Motorista à disposição',wedding:'Casamento'})[String(b.service_type).toLowerCase()]||b.service_type||'Transfer';
- return `<article class="ts-booking res-compact"><button type="button" class="res-toggle" data-res-toggle="${esc(id)}" aria-expanded="${resExpanded.has(id)}"><div class="res-top"><span class="ts-booking-id">#${esc(shortId)} · ${esc(category)}</span><span class="ts-status ${badgeClass}">${esc(statusPt(b.booking_status))}</span></div><div class="res-trip"><div><span>○ ${esc(b.origin||'Não informada')}</span><span>● ${esc(b.destination||'Não informado')}</span></div><strong>${esc(bookingMoney(b.total_amount))}</strong></div><div class="res-top"><span>◷ ${esc(date)} · ${esc(time)}</span><span class="res-chevron">${icon('down')}</span></div><span class="res-payment ${String(b.payment_status).toLowerCase()==='paid'?'paid':'pending'}">Pagamento: ${esc(statusPt(b.payment_status))}</span></button><div class="res-expanded" ${resExpanded.has(id)?'':'hidden'}>${bookingDetails(b,true)}${runtime.dispatchOffers?'<div class="ts-queue-booking" data-queue-booking="'+esc(id)+'" hidden></div>':''}</div><div data-owner-live-offer="${esc(id)}" hidden></div>${footer}<dialog class="res-assign-dialog"><button type="button" class="res-close" aria-label="Fechar">×</button>${assign}</dialog></article>`;
+ return `<article class="ts-booking res-compact"><button type="button" class="res-toggle" data-res-toggle="${esc(id)}" aria-expanded="${resExpanded.has(id)}"><div class="res-top"><span class="ts-booking-id">#${esc(shortId)} · ${esc(category)}</span><span class="ts-status ${badgeClass}">${esc(statusPt(b.booking_status))}</span></div><div class="res-trip"><div><span class="res-point origin">${esc(b.origin||'Não informada')}</span>${bookingStops(b.stops).map(st=>`<span class="res-point stop">${esc(st.address||String(st))}</span>`).join('')}<span class="res-point destination">${esc(b.destination||'Não informado')}</span></div><strong>${esc(bookingMoney(b.total_amount))}</strong></div><div class="res-top"><span>◷ ${esc(date)} · ${esc(time)}</span><span class="res-chevron">${icon('down')}</span></div><span class="res-payment ${String(b.payment_status).toLowerCase()==='paid'?'paid':'pending'}">Pagamento: ${esc(statusPt(b.payment_status))}</span></button><div class="res-expanded" ${resExpanded.has(id)?'':'hidden'}>${bookingDetails(b,true)}${runtime.dispatchOffers?'<div class="ts-queue-booking" data-queue-booking="'+esc(id)+'" hidden></div>':''}</div><div data-owner-live-offer="${esc(id)}" hidden></div>${footer}<dialog class="res-assign-dialog"><button type="button" class="res-close" aria-label="Fechar">×</button>${assign}</dialog></article>`;
  }).join(''):'<div class="ts-empty">Nenhuma reserva encontrada. Ajuste a busca ou os filtros.</div>';
  runtime.dispatchOffers?.renderAdminRows();
  window.dispatchEvent(new Event("ts-owner-reservations-rendered"));
@@ -189,9 +190,10 @@ $('adminRefresh').onclick=()=>{resetRes();tsLoadAdmin()};
  $('adminResNext').onclick=()=>{resPage++;resExpanded.clear();tsRenderAdmin()};
  document.querySelectorAll('[data-res-period]').forEach(btn=>btn.onclick=()=>{resPeriod=btn.dataset.resPeriod;document.querySelectorAll('[data-res-period]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));resetRes();tsRenderAdmin()});
  $('adminResCustom').onclick=()=>{const f=$('adminResFilters');f.hidden=!f.hidden;};
- $('adminResApply').onclick=()=>{const start=$('adminResStart').value,end=$('adminResEnd').value;if(start||end){try{ownerPeriod('custom',{start,end});}catch(e){alert(e.message);return}resPeriod='custom';resDates={start,end};document.querySelectorAll('[data-res-period]').forEach(b=>b.setAttribute('aria-pressed','false'));}$('adminResFilters').hidden=true;resetRes();tsRenderAdmin()};
+ $('adminResApply').onclick=()=>{const iso=v=>v.split('/').reverse().join('-');const start=iso($('adminResStart').value),end=iso($('adminResEnd').value);if(start||end){try{ownerPeriod('custom',{start,end});}catch(e){alert(e.message);return}resPeriod='custom';resDates={start,end};document.querySelectorAll('[data-res-period]').forEach(b=>b.setAttribute('aria-pressed','false'));}resStatus=$('adminFilter').value;$('adminResFilters').hidden=true;resetRes();tsRenderAdmin()};
  $('adminBookings').addEventListener('click',e=>{const t=e.target.closest('[data-res-toggle]');if(t){const id=t.dataset.resToggle;if(resExpanded.has(id))resExpanded.delete(id);else resExpanded.add(id);t.setAttribute('aria-expanded',String(resExpanded.has(id)));t.nextElementSibling.hidden=!resExpanded.has(id);return}const a=e.target.closest('[data-res-assign]');if(a){a.closest('article').querySelector('dialog').showModal();return}if(e.target.closest('.res-close'))e.target.closest('dialog').close()});
-$('adminFilter').onchange=()=>{resetRes();tsRenderAdmin()};
+$('adminFilter').onchange=()=>{if(!ownerReservations()){resetRes();tsRenderAdmin()}};
+for(const id of ['adminResStart','adminResEnd'])$(id).addEventListener('input',e=>{const v=e.target.value.replace(/\D/g,'').slice(0,8);e.target.value=v.replace(/^(\d{2})(\d)/,'$1/$2').replace(/^(\d{2}\/\d{2})(\d)/,'$1/$2')});
 $('adminSearch').oninput=()=>{resetRes();tsRenderAdmin()};
 
 // Etapa 144: convite, cadastro, revisão e aprovação.
