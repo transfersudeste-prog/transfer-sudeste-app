@@ -32,6 +32,13 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
  const pickup=b=>Date.parse(String(b.pickup_date||'').slice(0,10)+'T'+String(b.pickup_time||'').slice(0,8)+'-03:00');
  const isClient=()=>exclusive&&checkedUid===runtime.session?.user?.id&&!runtime.admin.allowed&&!runtime.driver.role;
  const accessible=()=>!inviteToken&&!runtime.admin.allowed&&!runtime.driver.role&&(!runtime.session||isClient());
+ const isVisitor=()=>accessible()&&!runtime.session;
+ const companyReadable=()=>isClient()||isVisitor();
+ async function companyRpc(name,params={}){
+  if(!isVisitor())return rpc(name,params);
+  const data=await req('/rest/v1/rpc/ts_visitor_company',{method:'POST',body:JSON.stringify({p_section:name})});
+  return data;
+ }
  const missingRoutine=err=>/Could not find the function .*schema cache/i.test(messageError(err));
  const paymentOptions=(selected='undefined')=>Object.entries(payments).map(([key,label])=>
   `<option value="${key}"${key===selected?' selected':''}>${label}</option>`).join('');
@@ -69,7 +76,8 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
   if(!accessible())return false;
   for(const button of document.querySelectorAll('.nav button[data-page]')){
    const page=button.dataset.page;
-   button.classList.toggle('hidden',!pages.includes(page)||(page===pages[3]&&!isClient()));
+   button.classList.toggle('hidden',!pages.includes(page)||(page===pages[2]&&isVisitor()));
+   if(page===pages[3]){const label=button.querySelector('span');if(label)label.textContent=isVisitor()?'Empresa':'Sobre nós';else button.textContent=isVisitor()?'Empresa':'Sobre nós';}
   }
   if(['home','reservas','contato'].includes(activePage())){
    window.tsNavigate(({home:pages[0],reservas:pages[1],contato:pages[4]})[activePage()]);
@@ -155,7 +163,8 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
  const oldNavigate=window.tsNavigate;
  window.tsNavigate=id=>{
   if(!runtime.admin.allowed&&['administracao','financeiro'].includes(id))return;
-  if(id===pages[3]&&!isClient())return;
+  if(id===pages[3]&&!companyReadable())return;
+  if(id===pages[2]&&isVisitor())id=pages[3];
   if(accessible())id=({home:pages[0],reservas:pages[1],contato:pages[4]})[id]||id;
   else if(runtime.session&&!runtime.admin.allowed&&!runtime.driver.role&&['home','reservas','contato'].includes(id)){
    openAccountArea(null);return;
@@ -1340,7 +1349,7 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
  function getContact(){
   if(contactRequest)return contactRequest;
   const seq=identityVersion;
-  const request=rpc('ts_client_get_company_contact').then(result=>{
+  const request=companyRpc('ts_client_get_company_contact').then(result=>{
    if(seq===identityVersion)contact=firstRow(result);
    return seq===identityVersion?contact:null;
   }).catch(err=>{if(seq===identityVersion&&contact)return contact;throw err})
@@ -1360,7 +1369,7 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
    await navigator.clipboard.writeText(url.href);
    if(sequence===identityVersion&&$('clientShareStatus'))$('clientShareStatus').textContent='Link do aplicativo copiado.';
   }catch(error){
-   if(error.name!=='AbortError'&&sequence===identityVersion&&isClient()){
+   if(error.name!=='AbortError'&&sequence===identityVersion&&companyReadable()){
     openDialog('Compartilhar aplicativo',`<p>Copie o endereço do aplicativo ou abra o link para compartilhar.</p>${link(url.href,url.href)}`);
    }
   }
@@ -1368,7 +1377,7 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
  async function renderContact(){
   const seq=identityVersion;
   const host=$('ts315Contact'), share=$('clientContactShare');
-  if(!isClient()){
+  if(!companyReadable()){
    share.replaceChildren();
    host.innerHTML='<div class="client-panel client-empty"><p>Entre na sua conta para consultar os canais oficiais.</p><button type="button" class="primary">Entrar ou criar conta</button></div>';
    host.querySelector('button').onclick=()=>openAuth(async()=>{if(await checkRole())window.tsNavigate(pages[4])});
@@ -1383,7 +1392,7 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
   host.innerHTML='<p class="client-panel client-empty" role="status">Carregando canais de atendimento…</p>';
   try{
    const c=await getContact().catch(()=>null);
-   if(seq!==identityVersion||!isClient())return;
+   if(seq!==identityVersion||!companyReadable())return;
    const data=c||{};
    const wa=whatsapp(data.whatsapp_number);
    const phone=String(data.whatsapp_number||'').replace(/\D/g,'');
@@ -1416,20 +1425,20 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
     actions([['Fechar QR Code',closeDialog,'primary']]);
    };
   }catch{
-   if(seq===identityVersion&&isClient())host.innerHTML='<p class="client-panel client-empty" role="alert">Não foi possível exibir os canais de atendimento.</p>';
+   if(seq===identityVersion&&companyReadable())host.innerHTML='<p class="client-panel client-empty" role="alert">Não foi possível exibir os canais de atendimento.</p>';
   }
  }
  let contactPixLoad=0;
  async function renderContactPix(){
   const host=$('ts315ContactPix'), seq=identityVersion, load=++contactPixLoad;
-  const canRender=()=>seq===identityVersion&&load===contactPixLoad&&isClient()&&activePage()===pages[4];
+  const canRender=()=>seq===identityVersion&&load===contactPixLoad&&runtime.session&&isClient()&&activePage()===pages[4];
   host.replaceChildren();
-  if(!isClient())return;
+  if(!runtime.session||!isClient())return;
   const heading='<h2>Dados bancários</h2>';
   host.className='client-company-section';
   host.innerHTML=heading+'<p class="client-panel client-empty" role="status">Carregando dados do PIX…</p>';
   try{
-   let pix=firstRow(await rpc('ts_client_get_company_pix'));
+   let pix=firstRow(await companyRpc('ts_client_get_company_pix'));
    if(!canRender())return;
    if(!pix?.pix_key){
     host.innerHTML=heading+'<p class="client-panel client-empty">PIX indisponível no momento.</p>';
@@ -1450,7 +1459,7 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
       if(button.dataset.clientPix==='copy'){
        await window.tsCompanyPix.copy(pix);
       }else{
-       const fresh=firstRow(await rpc('ts_client_get_company_pix'));
+       const fresh=firstRow(await companyRpc('ts_client_get_company_pix'));
        if(!canRender())return;
        pix=fresh;
        await window.tsCompanyPix.showCode(pix);
@@ -1567,18 +1576,18 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
  }
  async function readAboutPage(){
   for(const name of ['ts_get_company_about_page','ts_get_company_about']){
-   try{return firstRow(await rpc(name))}
+   try{return firstRow(await companyRpc(name))}
    catch(err){if(!missingRoutine(err))throw err}
   }
   return null;
  }
  async function renderAbout(){
-  if(!isClient())return;
+  if(!companyReadable())return;
   const seq=identityVersion, host=$('ts315About');
   host.innerHTML='<p class="client-panel client-empty" role="status">Carregando dados da empresa…</p>';
   try{
    const data=await readAboutPage();
-   if(seq!==identityVersion||!isClient())return;
+   if(seq!==identityVersion||!companyReadable())return;
    const title=String(data?.title||'').trim();
    const description=String(data?.description||'').trim()||
     'A Transfer Sudeste atua no transporte executivo e receptivo, proporcionando uma experiência de alto padrão, com atenção a cada detalhe da sua viagem.';
@@ -1619,7 +1628,7 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
    }
    void renderCompanyRoster($('ts315AboutRoster'),seq);
   }catch{
-   if(seq===identityVersion&&isClient())host.innerHTML='<p class="client-panel client-empty" role="alert">Não foi possível carregar Sobre nós. Tente novamente em instantes.</p>';
+   if(seq===identityVersion&&companyReadable())host.innerHTML='<p class="client-panel client-empty" role="alert">Não foi possível carregar Sobre nós. Tente novamente em instantes.</p>';
   }
  }
  function aboutEditField(name,label,value='',type='text',required=false){
@@ -1697,7 +1706,7 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
  });
  const driverPhotoBucket='ts-about-driver-photos';
  async function driverPhotoList(){
-  const result=await rpc('ts_get_company_about_driver_photos').catch(err=>{
+  const result=await companyRpc('ts_get_company_about_driver_photos').catch(err=>{
    if(missingRoutine(err))return {photos:null};
    throw err;
   });
@@ -1716,7 +1725,8 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
  async function driverPhotoSources(photos){
   const paths=[...new Set(photos.map(photo=>photo.path).filter(Boolean))];
   if(!paths.length)return new Map();
-  const result=await driverPhotoStorage('sign/'+driverPhotoBucket,{
+  const storage=isVisitor()?(path,options)=>req('/storage/v1/object/'+path,options):driverPhotoStorage;
+  const result=await storage('sign/'+driverPhotoBucket,{
    method:'POST',body:JSON.stringify({paths,expiresIn:3600})
   });
   if(!Array.isArray(result))throw Error('Não foi possível carregar as fotos da equipe.');
@@ -1735,7 +1745,7 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
  }
  async function renderCompanyRoster(host,seq){
   const section=host.closest('section');
-  const ready=()=>seq===identityVersion&&isClient()&&host.isConnected;
+  const ready=()=>seq===identityVersion&&companyReadable()&&host.isConnected;
   try{
    const photos=await driverPhotoList();
    const sources=await driverPhotoSources(photos);
