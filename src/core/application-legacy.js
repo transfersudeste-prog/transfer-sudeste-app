@@ -151,7 +151,9 @@ $('authSubmit').onclick=async()=>{
    feedback(creating?'Conta criada.':'Login realizado.');
    openAccountArea(role);
    if(role==='client'&&callback)await callback();
-  }else if(role!=='driver')openAccountArea(role);
+  }else if(role==='driver'){
+   feedback('');
+  }else openAccountArea(role);
  }catch(e){feedback(messageError(e))}
  finally{authBusy=false;$('authSubmit').disabled=false}
 };

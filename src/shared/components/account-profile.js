@@ -184,16 +184,16 @@ export function initAccountProfile(auth, client, signOut) {
         <div class="ts-profile-role">${isDriver ? 'Motorista parceiro' : title}</div>
       </div>
     </div>` +
+      (isDriver ? driverPerformance(completed, rating) : '') +
       profileSection('Dados pessoais', 'user', `<dl class="account-fields">
         ${field('Nome completo',name)}${field('E-mail',user.email)}
         ${field('Telefone',displayPhone(phone))}${isDriver ? field('Nascimento',displayDate(driver.date_of_birth)) : ''}
       </dl>`, canEditPersonal ? editButton('personal', 'Editar dados pessoais') : '') +
-      (isDriver ? driverPerformance(completed, rating) : '') +
+      (isDriver ? driverDetails(driver) : '') +
       profileSection('Situação da conta', 'shield', `<dl class="account-status">
         ${field('Perfil',title)}<div class="account-field"><dt>Situação</dt>
           <dd><span class="account-badge${status === 'Ativa' ? ' is-active' : ''}">${status}</span></dd></div>
       </dl>`) +
-      (isDriver ? driverDetails(driver) : '') +
       (clientAccess ? `<section class="ts-profile-section account-security">
         <button type="button" data-profile-action="password" aria-controls="authReset"
           aria-expanded="${!password.classList.contains('hidden')}"><span class="account-fold-icon">${icon('lock')}</span>

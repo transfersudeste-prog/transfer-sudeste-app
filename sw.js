@@ -1,7 +1,7 @@
 // Run tools/update-service-worker.py after changing the application shell or its static resources.
-const VERSION = '31-15-r12';
+const VERSION = '31-15-r13';
 // BEGIN GENERATED ASSETS
-const REVISION = '62d9515e03efd37c';
+const REVISION = 'cb0acaf276323d49';
 const ASSETS = {
   "src/modules/admin/owner-live-offers.js": "c07578a17afde361c14baf0580f9fc6d091a43fd665968adca27576461868679",
   "assets/images/splash.webp": "58c1af187e8957e927aafbac1526d4b93305c23f8a152119b998fd7b5336acf2",
@@ -33,7 +33,7 @@ const ASSETS = {
   "index.html": "157bf036e45137ae1d3e61b421303ad35e317b0acf27a1949e8938f2eb8cf564",
   "manifest.webmanifest": "bf0e36f2ede6ba0b2bd69b7f5a1915f285e10a9f7e4f2fab64d934ebe46dd0e2",
   "src/modules/admin/owner-finance.js": "630a9d253de27262a8fed1bd55668e713b362f58c775e80b2dc4a680beae4abc",
-  "src/core/application-legacy.js": "30cbc15c48235b5ef6f8c780995726725baf66095add0f5ca5b280561b3738ab",
+  "src/core/application-legacy.js": "29915d86a31113ba6a378bb5165084d9a02bc87470dade3b8b683c0ac86fc152",
   "src/core/auth/session.js": "7db7bb665602eb0db7528757bbc1cc529a8bf22fa9e3d3893fdd05d6c62b3aee",
   "src/core/controls/confirm-delete.js": "46b251acdcb0b0ab9b72e5bdb869f6cc2c254e129996cffd3e6754d4f1af746d",
   "src/core/features.js": "fe251c7cb7f0877a9737a834914790d7e8d896c76404ebcc72c77c90aaacd205",
@@ -68,7 +68,7 @@ const ASSETS = {
   "src/modules/client/tracking-eligibility.js": "d0d848a4a319ddb51d59d2713e319ef5b55583f09e5ff3645b15b6797e7659e6",
   "src/modules/driver/dashboard.js": "903bcf10bacb375d36156e7771710aa31b2cbee143b58f77fc0cd58369fbb22c",
   "src/modules/driver/index.js": "9d336e681d719ea1faa568c375624b85f100efa23c28c11761b15fb63c3077a4",
-  "src/shared/components/account-profile.js": "364b93452ac545d49c29ea10906c5a14a2e36eb1f14f6f46620f819b729d7a8e",
+  "src/shared/components/account-profile.js": "a21156184e88e1a33f4d1911fb8dc8e7354715ff5ae915ec6f8e9ace6e2cf48b",
   "src/shared/components/dialog-dismiss.js": "6cfc21454dfb0a3c2fb59fb42c72044ae60446c137734db04f4636f8069e47aa",
   "src/shared/components/interface-icons.js": "6622e19945b5d3b73f1c85a63fb9025884bcde0684dab6e39ff6717161fc1c72",
   "src/shared/components/photo-overlay.js": "2cbc088beffe0b6861efe0d1c2237d57abd5492784452bb42ab45fc03bc80501",
