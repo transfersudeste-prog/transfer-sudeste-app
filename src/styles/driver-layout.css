@@ -397,5 +397,8 @@ body.driver-account .app .top .driver-brand-mark{width:29px;height:29px;flex:non
 #driverNoticeDialog p{color:#a5a19a}
 .driver-notice-card{margin-bottom:10px;padding:12px;display:grid;gap:8px}
 .driver-notice-card strong{color:#cfad68}.driver-notice-card p{margin:0}.driver-notice-card small{color:#a5a19a}
-[data-driver-fold="company-share"] .driver-fold-body button{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:10px}
+[data-driver-fold="company-share"] .driver-app-share-actions{display:grid;grid-template-columns:minmax(0,1fr) 50px;gap:8px;align-items:stretch;margin-top:10px}
+[data-driver-fold="company-share"] .driver-app-share-actions button{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:7px;width:100%;min-width:0;height:50px;min-height:50px;margin:0;padding:6px 8px;border-radius:12px;line-height:1.15;text-align:center;white-space:normal}
+[data-driver-fold="company-share"] .driver-app-share-actions button[data-f314="appqr"]{padding:0;border:1px solid var(--ts-warm-border);background:var(--ts-warm);color:var(--ts-gold)}
+[data-driver-fold="company-share"] .driver-app-share-actions button svg{flex:none}
 [data-driver-fold="company-share"] button svg{width:20px;height:20px}

@@ -161,5 +161,5 @@ export function renderDriverCompany({settings, esc, expanded, row, banking, vali
    ${section('company-banking','Dados bancários','bank',banking,expanded)}
    ${section('company-finance','Condições financeiras','percent',conditions,expanded)}
    ${section('company-standards','Padrões de atendimento','book',guidance,expanded)}
-   ${section('company-share','Compartilhar aplicativo','share',`<p class="driver-company-intro">Indique a Transfer Sudeste e facilite o acesso dos seus passageiros ao aplicativo.</p><button type="button" class="primary" data-f314="shareapp">${icon('share')} Compartilhar aplicativo</button><button type="button" class="back" data-f314="appqr">${icon('qr')} Exibir QR Code</button>`,expanded)}`;
+   ${section('company-share','Compartilhar aplicativo','share',`<p class="driver-company-intro">Indique a Transfer Sudeste e facilite o acesso dos seus passageiros ao aplicativo.</p><div class="driver-app-share-actions"><button type="button" class="primary" data-f314="shareapp">${icon('share')} Compartilhar aplicativo</button><button type="button" class="back" data-f314="appqr" aria-label="Exibir QR Code do aplicativo" title="Exibir QR Code">${icon('qr')}</button></div>`,expanded)}`;
 }
