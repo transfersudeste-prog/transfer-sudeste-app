@@ -753,3 +753,18 @@ body { background: var(--ts-bg); }
   padding-block:10px !important;
 }
 #ts315Form .wstep select {padding-inline-end:34px !important;}
+
+/* Detalhes da reserva — exclusivamente no modal do cliente. */
+.client-detail-view { display:grid; gap:12px; }
+.client-detail-section { background:#191919; border:1px solid #3c3932; border-radius:14px; padding:14px; min-width:0; }
+.client-detail-section h3 { color:#d2af68; font-size:1rem; margin:0 0 12px; }
+.client-detail-summary { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+.client-detail-summary small,.client-detail-cell small { display:block; color:#aaa; font-size:.78rem; margin-bottom:5px; }
+.client-detail-summary div>strong { display:block; color:#d2af68; font-size:1.65rem; }
+.client-detail-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.client-detail-cell { background:#141414; border:1px solid #353535; border-radius:10px; padding:10px; min-width:0; overflow-wrap:anywhere; }
+.client-detail-cell strong { color:#f5f1e9; font-size:.9rem; }
+.client-detail-cell.is-wide { grid-column:1/-1; }
+.client-detail-section .v292-driver { display:flex; align-items:center; gap:10px; }
+.client-detail-section .v292-driver b { display:block; margin-bottom:4px; }
+.client-detail-section .v292-car-photo { max-width:100%; height:auto; }

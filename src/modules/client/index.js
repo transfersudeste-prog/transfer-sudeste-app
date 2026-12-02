@@ -138,7 +138,7 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
    rules={booking_max_advance_days:null,...data};rulesReady=true;
    serviceCategory=categories.find(c=>c.code==='transfer');
    const group=form.querySelector('[data-client-step="0"]');const labels=[...group.querySelectorAll('label.choice')];const codes=['transfer','city_tour','disposal','wedding'];
-   for(const c of categories){const label=labels.find(l=>l.dataset.categoryCode===c.code)||labels[codes.indexOf(c.code)];if(!label)continue;label.dataset.categoryCode=c.code;label.querySelector('span').textContent=c.name;label.title=c.description||'';label.querySelector('input').disabled=c.code!=='transfer'||c.status!=='active';group.append(label);}
+   for(const c of categories){const label=labels.find(l=>l.dataset.categoryCode===c.code)||labels[codes.indexOf(c.code)];if(!label)continue;label.dataset.categoryCode=c.code;const caption=label.querySelector('span');caption.textContent=c.name;if(c.status!=='active'){const badge=document.createElement('em');badge.className='booking-category-status';badge.textContent='em breve';caption.append(' ',badge);}label.title=c.description||'';label.querySelector('input').disabled=c.code!=='transfer'||c.status!=='active';group.append(label);}
    if(serviceCategory){rules.booking_max_passengers=Math.min(Number(rules.booking_max_passengers),serviceCategory.passengers);$('ts315Luggage').max=serviceCategory.luggage||'';}
    $('ts315Passengers').max=rules.booking_max_passengers;
    refreshStopButtons();
@@ -982,7 +982,6 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
     <div class="client-history-details">
      ${bookingFacts(b)}${bookingItinerary(b)}${bookingDriver(b)}
      ${bookingDetailsButton(b)}
-     <button type="button" class="client-secondary-button" data-trip-collapse>Recolher detalhes ${icon('down')}</button>
     </div>
    </details>
   </article>`;
@@ -1055,24 +1054,20 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
   const stops=bookingStops(b.stops);
   const rating=ratings.get(b.id);
   const route=runtime.driver.route(b);
-  const info=runtime.driver.info('Situação',bookingStatus(b))+runtime.driver.info('Serviço',runtime.driver.service(b))+
-   runtime.driver.info('Data e horário',bookingDate(b.pickup_date)+' às '+String(b.pickup_time||'').slice(0,5))+
-   runtime.driver.info('Passageiros',b.passengers)+runtime.driver.info('Bagagens',b.luggage)+
-   (b.distance_km!=null?runtime.driver.info('Distância',Number(b.distance_km).toLocaleString('pt-BR',{maximumFractionDigits:1})+' km'):'')+
-   (b.flight_number?runtime.driver.info('Voo',b.flight_number):'')+runtime.driver.info('Passageiro',b.passenger_name||b.client_name||'Não informado')+
-   (b.passenger_phone||b.client_phone?runtime.driver.info('Telefone',b.passenger_phone||b.client_phone):'')+
-   (b.notes?runtime.driver.info('Observações',b.notes):'')+
-   runtime.driver.info('Forma de pagamento',realPayment(b)||payments[b.preferred_payment_method]||payments.undefined)+
-   runtime.driver.info('Situação do pagamento',statusPt(b.payment_status))+
-   (rating?runtime.driver.info('Sua avaliação',String(rating.rating)+' de 5 estrelas')+
-    (Array.isArray(rating.compliments)&&rating.compliments.length?runtime.driver.info('Elogios',rating.compliments.join(' · ')):'')+
-    (rating.comment?runtime.driver.info('Seu comentário',rating.comment):''):'');
-  const stopTimes=(Array.isArray(stops)?stops:[]).map((st,i)=>st?.minutes?runtime.driver.info('Tempo da parada '+(i+1),st.minutes+' min'):'').join('');
+  const cell=(label,value,wide=false)=>`<div class="client-detail-cell${wide?' is-wide':''}"><small>${esc(label)}</small><strong>${esc(value??'Não informado')}</strong></div>`;
+  const section=(title,content)=>`<section class="client-detail-section"><h3>${esc(title)}</h3><div class="client-detail-grid">${content}</div></section>`;
+  const stopTimes=(Array.isArray(stops)?stops:[]).map((st,i)=>st?.minutes?cell('Tempo da parada '+(i+1),st.minutes+' min'):'').join('');
   openDialog('Reserva #'+shortId(b),`
-   <div class="ts318-detail-amount"><small>Valor total</small><strong>${esc(bookingMoney(b.total_amount))}</strong></div>
-   <section class="ts318-detail-section"><h3>Itinerário</h3>${route}${stopTimes}</section>
-   ${b.driver_id||!ended(b)?`<section class="ts318-detail-section"><h3>Motorista e veículo</h3>${driverCard(b,true)}</section>`:''}
-   <section class="ts318-detail-section"><h3>Dados da reserva</h3>${info}</section>`);
+   <div class="client-detail-view">
+   <section class="client-detail-section client-detail-summary"><div><small>Valor total</small><strong>${esc(bookingMoney(b.total_amount))}</strong></div>${bookingBadge(b)}</section>
+   <section class="client-detail-section"><h3>Itinerário</h3>${route}${stopTimes?`<div class="client-detail-grid">${stopTimes}</div>`:''}</section>
+   ${section('Informações da viagem',cell('Serviço',bookingService(b).label)+cell('Data e horário',bookingSchedule(b))+cell('Passageiros',b.passengers)+cell('Bagagens',b.luggage)+(b.distance_km!=null?cell('Distância',Number(b.distance_km).toLocaleString('pt-BR',{maximumFractionDigits:1})+' km'):'')+(b.flight_number?cell('Voo',b.flight_number):''))}
+   ${section('Passageiro',cell('Nome',b.passenger_name||b.client_name||'Não informado',true)+(b.passenger_phone||b.client_phone?cell('Telefone',b.passenger_phone||b.client_phone,true):''))}
+   ${b.driver_id||!ended(b)?`<section class="client-detail-section"><h3>Motorista e veículo</h3>${driverCard(b,true)}</section>`:''}
+   ${section('Pagamento',cell('Forma de pagamento',realPayment(b)||payments[b.preferred_payment_method]||payments.undefined)+cell('Situação do pagamento',statusPt(b.payment_status)))}
+   ${b.notes?section('Observações',cell('Observações',b.notes,true)):''}
+   ${rating?section('Sua avaliação',cell('Nota',String(rating.rating)+' de 5 estrelas',true)+(Array.isArray(rating.compliments)&&rating.compliments.length?cell('Elogios',rating.compliments.join(' · '),true):'')+(rating.comment?cell('Seu comentário',rating.comment,true):'')):''}
+   </div>`);
   const controls=[];
   if(availableForTracking(b))controls.push(['Acompanhar',()=>{closeDialog();showTracking(b)}]);
   if(editable(b))controls.push(['Editar reserva',()=>editBooking(b)]);
