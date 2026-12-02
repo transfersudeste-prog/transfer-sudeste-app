@@ -19,7 +19,7 @@ const sections = {
   current: {
     today: ['Reservas de hoje', 'Data operacional de São Paulo'],
     ongoing: ['Serviços em andamento', 'Atendimentos iniciados'],
-    available: ['Motoristas disponíveis', 'Na fila, sem atendimento ou oferta ativa'],
+    available: ['Motoristas disponíveis', 'Sem atendimento ou oferta ativa'],
     busy: ['Motoristas em atendimento', 'Com serviço em andamento'],
     unavailable: ['Motoristas indisponíveis', 'Conta inativa ou oferta em curso']
   },
@@ -295,6 +295,61 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
   byId('admOpsAlertClose').addEventListener('click', () => alertDialog.close());
   alertDialog.addEventListener('click', event => { if (event.target.closest('[data-adm-booking]')) alertDialog.close(); });
 
+  async function driverOverview(signal) {
+    const session = await current();
+    if (!session || !isOwner()) throw Error('Sessão expirada');
+    const data = await request('/rest/v1/rpc/ts_owner_driver_overview', {
+      method:'POST', body:'{}', signal, headers:{Authorization:'Bearer '+session.access_token}
+    });
+    if (!Array.isArray(data?.available) || !Array.isArray(data?.busy)) throw Error('Resposta inválida');
+    return data;
+  }
+
+  function driverCard(row, key) {
+    const card = element('details', undefined, 'adm-ops-item adm-ops-driver-card');
+    card.dataset.driverId = row.id;
+    const summary = element('summary');
+    const avatar = element('span', undefined, 'adm-ops-driver-avatar');
+    avatar.append(icon('user'));
+    if (typeof row.photo === 'string' && /^https:\/\//i.test(row.photo)) {
+      const img = element('img'); img.alt = ''; img.loading = 'lazy';
+      img.addEventListener('load', () => avatar.replaceChildren(img), {once:true}); img.src = row.photo;
+    }
+    summary.append(avatar, element('strong', row.name || 'Motorista'));
+    if (key === 'available' && row.position != null) summary.append(element('span', `${row.position}º`, 'adm-ops-driver-position'));
+    summary.append(icon('down')); card.append(summary);
+    const body = element('div', undefined, 'adm-ops-driver-body');
+    const field = (label, value) => { if (value == null || value === '') return; const line = element('div'); line.append(element('small',label),element('strong',String(value))); body.append(line); };
+    field('Situação', key === 'available' ? 'Disponível' : 'Em atendimento');
+    if (key === 'available') field('Fila virtual', row.position == null ? 'Não participa' : `${row.position}ª posição`);
+    field('Veículo', [row.make,row.model,row.color].filter(Boolean).join(' · '));
+    if (key === 'busy') for (const trip of row.trips || []) {
+      field('Reserva', '#'+shortId(trip.id)); field('Serviço',trip.category); field('Origem',trip.origin); field('Destino',trip.destination);
+    }
+    card.append(body); return card;
+  }
+
+  function renderDriverOverview(data, selected) {
+    const rows = data[selected.key];
+    const open = new Set([...resultList.querySelectorAll('details[open]')].map(d=>d.dataset.driverId));
+    const nodes = [];
+    const group = (label, items) => {
+      if (!items.length) return;
+      if (label) { const head = element('div',undefined,'adm-ops-driver-group'); head.append(element('strong',label),element('small',`${items.length} motorista(s)`)); nodes.push(head); }
+      for (const row of items) { const card = driverCard(row,selected.key); card.open = open.has(row.id); nodes.push(card); }
+    };
+    if (selected.key === 'available') { group('Fila virtual',rows.filter(r=>r.position != null)); group('Fora da fila virtual',rows.filter(r=>r.position == null)); }
+    else group('',rows);
+    if (!nodes.length) nodes.push(element('p', selected.key === 'busy' ? 'Nenhum motorista em atendimento.' : 'Nenhum motorista disponível.', 'adm-ops-note'));
+    const stamp = JSON.stringify(rows);
+    if (selected.lastPage !== stamp || !resultList.children.length) resultList.replaceChildren(...nodes);
+    selected.lastPage = stamp; selected.hasMore = false;
+    resultStatus.textContent = `${rows.length} de ${rows.length} registros`;
+    if (selected.manualRefresh) { selected.updated = time.format(new Date(data.asOf)); selected.manualRefresh = false; }
+    if (selected.updated) results.querySelector('[data-adm-results-period]').textContent = 'Atualizado - '+selected.updated;
+    resultAction('retry').hidden = true;
+  }
+
   async function query(params, signal) {
     const session = await current();
     if (!session || !isOwner()) throw Error('Sessão expirada');
@@ -322,6 +377,7 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
     }
     try {
       const data = await query(period, controller.signal);
+      try { const d = await driverOverview(controller.signal); for (const k of ['available','busy']) data.metrics[k] = {value:d[k].length,observed:d[k].length,missing:0}; } catch (error) { if (controller.signal.aborted) return; }
       if (loading !== controller || !isOwner()) return;
       if (!data?.metrics) throw Error('Resposta inválida');
       const displayKey = data => JSON.stringify([data?.metrics, data?.alerts, data?.upcoming, data?.coverage,
@@ -372,10 +428,17 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
     if (!quiet) {
       resultAction('retry').hidden = true;
       resultStatus.textContent = 'Carregando registros…';
-      if (!selected.offset && !usesReservationCards(selected.key)) resultList.replaceChildren();
-      selected.lastPage = null;
+      if (!['available','busy'].includes(selected.key)) {
+        if (!selected.offset && !usesReservationCards(selected.key)) resultList.replaceChildren();
+        selected.lastPage = null;
+      }
     }
     try {
+      if (['available','busy'].includes(selected.key)) {
+        const data = await driverOverview(controller.signal);
+        if (loading === controller && isOwner()) renderDriverOverview(data,selected);
+        return;
+      }
       const data = await query({
         p_period: 'custom', p_start: selected.range.start, p_end: selected.range.end,
         p_indicator: selected.key, p_offset: selected.offset
@@ -561,7 +624,7 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
     const action = event.target.closest('[data-adm-results-action]')?.dataset.admResultsAction;
     if (!action || !drill) return;
     if (action === 'back' || action === 'clear') return closeResults(action);
-    if (action === 'refresh') { drill.offset = 0; drill.hasMore = false; }
+    if (action === 'refresh') { drill.offset = 0; drill.hasMore = false; drill.manualRefresh = true; }
     void loadResults();
   });
   document.addEventListener('visibilitychange', refreshSoon);

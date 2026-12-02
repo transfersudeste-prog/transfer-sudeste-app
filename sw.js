@@ -1,7 +1,7 @@
 // Run tools/update-service-worker.py after changing the application shell or its static resources.
-const VERSION = '31-15-r15';
+const VERSION = '31-15-r16';
 // BEGIN GENERATED ASSETS
-const REVISION = '29df05fd27a75b36';
+const REVISION = 'ad50770a4f5f73b5';
 const ASSETS = {
   "src/modules/admin/owner-live-offers.js": "c07578a17afde361c14baf0580f9fc6d091a43fd665968adca27576461868679",
   "assets/images/splash.webp": "58c1af187e8957e927aafbac1526d4b93305c23f8a152119b998fd7b5336acf2",
@@ -61,7 +61,7 @@ const ASSETS = {
   "src/modules/admin/owner-dispatch-values.js": "608e487fac7425645a3f4c09421e43440cb0e7c11f79ee847e94f5768cb8d0f1",
   "src/modules/admin/owner-dispatch-view.js": "d67b5b4b25ddb2a9e2f0c83643187deb33cf42a8b7935fc8feb3c9613e714ed1",
   "src/modules/admin/owner-navigation.js": "1cdd7b86fb4c8f13459b691cb3c7cc673f54ab35f299e6fc365b07875a89b44f",
-  "src/modules/admin/owner-operations.js": "fdad989711da33e8105841f0abe0b5c0458a8ae194119df25eee17cd4cae4bb5",
+  "src/modules/admin/owner-operations.js": "a2cf2db37c958661d580cce5ec7ccd443a81cdcf14e3f6eba0faaa39266e35ac",
   "src/modules/admin/owner-period.js": "5624ff319d01e8a7cee37df5e632b2e2d30e9d31d352626082f976b76ca510c0",
   "src/modules/admin/owner-viewport.js": "e7f6c5e636860410ca8361d28c79fa8fa22cd4be0672840c6f18ba22501162a0",
   "src/modules/client/index.js": "d7e726af9bed3bbb16317ded56071dffc0a824bc2e9e4c3701058049d3f40404",
@@ -74,7 +74,7 @@ const ASSETS = {
   "src/shared/components/photo-overlay.js": "2cbc088beffe0b6861efe0d1c2237d57abd5492784452bb42ab45fc03bc80501",
   "src/styles/account-layout.css": "d847749b20daca2a1eadb42df80239b0b63e80ef6972dc498f7637878c3305a3",
   "src/styles/adm-geral-layout.css": "0816ae433979776abf33e0de11d94cff91b258056b3ac9ad51a0032bf53cb70e",
-  "src/styles/adm-geral-operations.css": "875d7ecb60f150e580469c2cb664acea14407c082fd8a48874689cb4a1d2eba3",
+  "src/styles/adm-geral-operations.css": "a3930f354ca993d21b3d53047703b37deb07e3a03e9ec22348fb58f82e5aa0fa",
   "src/styles/application.css": "60ecd125b85c67b4f71f6d9efd05119d43034c27503d47c05994d335f62845d8",
   "src/styles/client-layout.css": "6553f834c21cc3ab2a5b81f5b8aaa6d95efa362843acfddca73eeb6d2faeab53",
   "src/styles/driver-layout.css": "8fbfa97dcc1dbe7cedbeadcaf133f268c291b61e0bd80ff42e41026a755b6a7e"
