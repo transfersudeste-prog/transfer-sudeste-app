@@ -256,6 +256,7 @@ function ts318List(){
  $('ts319DriverTitle').parentElement.classList.toggle('hidden',approved);
  $('ts319DetailClose').classList.add('hidden');
  $('driverHomeTabs').classList.toggle('hidden',!home);
+ $('driverRefreshRow').classList.toggle('hidden',!home);
  $('driverOffersPanel').classList.toggle('hidden',!offers);
  $('driverHistoryControls').classList.toggle('hidden',!approved||home);
  panel.classList.toggle('hidden',!approved||offers);
@@ -271,6 +272,17 @@ function ts318List(){
  }
  runtime.dispatchOffers?.updateDriverPresentation();
 }
+$('driverRefresh').onclick=async()=>{
+ const button=$('driverRefresh'), status=$('driverRefreshStatus'), uid=runtime.session?.user?.id;
+ button.disabled=true;status.textContent='Atualizando…';
+ try{
+  const results=await Promise.all([ts303LoadDriverBookings({live:true,strict:true}),runtime.dispatchOffers.syncDriver(true)]);
+  if(uid!==runtime.session?.user?.id||driverRoleState!=='approved')return;
+  if(!results.every(Boolean))throw Error('Atualização incompleta');
+  status.textContent='Atualizado - '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'});
+ }catch{if(uid===runtime.session?.user?.id)status.textContent='Não foi possível atualizar';}
+ finally{button.disabled=false;}
+};
 $('driverHomeTabs').onclick=event=>{
  const tab=event.target.closest('[data-driver-tab]');
  if(tab)window.tsNavigate(tab.dataset.driverTab==='offers'?'motoristaInicio':'motoristaPainel');
@@ -328,7 +340,7 @@ function ts318RenderAction(){const b=ts318Rows[ts318Selected],t=ts318Trips.get(S
  $('ts318PaymentNext').onclick=()=>{const method=$('ts318Payment').value;const names={pix:'PIX',cash:'Dinheiro',debit:'Cartão de débito',credit:'Cartão de crédito'};$('ts318ConfirmSummary').textContent='Reserva #'+String(b.id).slice(0,8).toUpperCase()+' · '+names[method]+' · '+ts318Money(b.total_amount);$('ts318ConfirmError').textContent='';$('ts318Confirm').classList.remove('hidden');$('ts318ConfirmYes').onclick=async()=>{const btn=$('ts318ConfirmYes');btn.disabled=true;try{const result=await ts303TripAction(b.id,'finish',method==='debit'||method==='credit'?'card':method);ts318Trips.set(String(b.id),{...t,...result});b.booking_status='completed';$('ts318Confirm').classList.add('hidden');await ts303LoadDriverBookings();const finishedIndex=ts318Rows.findIndex(row=>String(row.id)===String(b.id));if(finishedIndex>=0)ts318Open(finishedIndex);else ts318List();if(typeof tsProfileNotice==='function')tsProfileNotice('Atendimento concluído');else{const el=document.createElement('div');el.id='ts318Success';el.textContent='✓ Atendimento concluído';el.style.cssText='position:fixed;bottom:115px;left:50%;transform:translateX(-50%);z-index:99999;background:#d8b773;color:#18130d;border-radius:12px;padding:13px 20px;font-weight:800;white-space:nowrap';document.body.appendChild(el);setTimeout(()=>el.remove(),2300)}}catch(e){$('ts318ConfirmError').textContent=messageError(e)}finally{btn.disabled=false}}};
 }
 let ts313LoadSeq=0, lastBookingsSync=0, realtimeTimer=null, liveRefresh=null, realtimeDirty=false;
-async function ts303LoadDriverBookings({live=false}={}){
+async function ts303LoadDriverBookings({live=false,strict=false}={}){
  const seq=++ts313LoadSeq;
  const uid=runtime.session?.user?.id;
  const isCurrent=()=>uid===runtime.session?.user?.id&&driverRoleState==='approved'&&!runtime.admin.allowed&&seq===ts313LoadSeq;
@@ -342,6 +354,7 @@ async function ts303LoadDriverBookings({live=false}={}){
   try{
    trips=await req('/rest/v1/driver_trip_events?select=booking_id,started_at,finished_at,payment_method&driver_id=eq.'+encodeURIComponent(uid),{headers});
   }catch(error){
+   if(strict)throw error;
    console.warn('Consulta de etapas do motorista:',error);
   }
   if(!isCurrent())return;
@@ -354,12 +367,14 @@ async function ts303LoadDriverBookings({live=false}={}){
   if(index<0){
    if(previous&&live)$('ts318Confirm').classList.add('hidden');
    ts318List();
-   return;
+   return true;
   }
   ts318Selected=index;
   const changed=JSON.stringify([previous,previousTrip])!==JSON.stringify([ts318Rows[index],ts318Trips.get(String(previous.id))]);
   if(live&&changed&&!ts318PendingFinish&&!$('ts318Start')?.disabled)ts318Open(index,true);
+  return true;
  }catch(error){
+  if(strict)throw error;
   if(isCurrent()&&!live)$('driverPanelBookings').textContent='Não foi possível carregar as reservas designadas: '+messageError(error);
  }
 }
@@ -447,6 +462,7 @@ function reset() {
  runtime.realtime.disconnect('driver');
  clearTimeout(realtimeTimer);
  lastBookingsSync=0;
+ $('driverRefreshStatus').textContent='';
  realtimeDirty=false;
  ts313LoadSeq++;
  driverRoleState=null;

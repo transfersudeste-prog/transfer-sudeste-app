@@ -1,7 +1,7 @@
 // Run tools/update-service-worker.py after changing the application shell or its static resources.
 const VERSION = '31-15-r12';
 // BEGIN GENERATED ASSETS
-const REVISION = '43386662b064add6';
+const REVISION = '4cfb3de0f24e4789';
 const ASSETS = {
   "src/modules/admin/owner-live-offers.js": "c07578a17afde361c14baf0580f9fc6d091a43fd665968adca27576461868679",
   "assets/images/splash.webp": "58c1af187e8957e927aafbac1526d4b93305c23f8a152119b998fd7b5336acf2",
@@ -30,10 +30,10 @@ const ASSETS = {
   "assets/vendor/libphonenumber.js": "89629e0d251e40a316d40bb28fb56704ae562f4c0eb3a068a944b86043985b13",
   "icon-192.png": "90dff60e5d6654704b571373f1e41300b2084c80880092c24706ed77900943c0",
   "icon-512.png": "eac765375bacc6c411ec737cf0e8b466d9d32013e0c3b9ee7b47863c8ac13f56",
-  "index.html": "035bca6ec62f8ad643181fc80301be8510c32f01fd7fd1c15bc05a217aee6e17",
+  "index.html": "157bf036e45137ae1d3e61b421303ad35e317b0acf27a1949e8938f2eb8cf564",
   "manifest.webmanifest": "bf0e36f2ede6ba0b2bd69b7f5a1915f285e10a9f7e4f2fab64d934ebe46dd0e2",
   "src/modules/admin/owner-finance.js": "630a9d253de27262a8fed1bd55668e713b362f58c775e80b2dc4a680beae4abc",
-  "src/core/application-legacy.js": "64daef55c0605c3cc36bec360c815131bad07d3ccec865ee21de135e85799bc1",
+  "src/core/application-legacy.js": "30cbc15c48235b5ef6f8c780995726725baf66095add0f5ca5b280561b3738ab",
   "src/core/auth/session.js": "7db7bb665602eb0db7528757bbc1cc529a8bf22fa9e3d3893fdd05d6c62b3aee",
   "src/core/controls/confirm-delete.js": "46b251acdcb0b0ab9b72e5bdb869f6cc2c254e129996cffd3e6754d4f1af746d",
   "src/core/features.js": "fe251c7cb7f0877a9737a834914790d7e8d896c76404ebcc72c77c90aaacd205",
@@ -43,7 +43,7 @@ const ASSETS = {
   "src/core/realtime/connection.js": "ad71a89a90850ebe39d41fa3ea53ae7487981b79fd2d6d6a22588332e387e2c9",
   "src/core/services/phone-library.js": "cd806dfd4c6f97cb80adf95665fed02ec356298f0cef452e59c15c4d98d321c7",
   "src/core/supabase/http.js": "2bbede7d0cae0935cde9276aeb0320de8877cfa16b1218e5fdd96ebd111be7ed",
-  "src/features/dispatch-offers/index.js": "351562ccb75cba39aa403d634e82a07af5947a7f2816bc10d67db4b589f003e4",
+  "src/features/dispatch-offers/index.js": "6e44bec034641ee4e719a2e42f2e1dd19a99ba67afeb8149b0b5331ee0c41c41",
   "src/features/dispatch-offers/styles.css": "4d9541cd746bb8af099075edf9aeed05614c84bac0fad85ef8023b9cef86a869",
   "src/main.js": "5379d9c2536e469ee04c1a80a61b7c1f57956007d8b4a8814c448ee490b0b608",
   "src/modules/admin/dispatch-form.js": "8be06ec5def06362c89d340905302f6ba4f704baecc7f5b59200a7a72ec246e1",
@@ -66,8 +66,8 @@ const ASSETS = {
   "src/modules/admin/owner-viewport.js": "e7f6c5e636860410ca8361d28c79fa8fa22cd4be0672840c6f18ba22501162a0",
   "src/modules/client/index.js": "9bd9b98ce1a288b24a6515d7eb00fda74a5ae0bf372e0e9c2f7cde79c9d35548",
   "src/modules/client/tracking-eligibility.js": "d0d848a4a319ddb51d59d2713e319ef5b55583f09e5ff3645b15b6797e7659e6",
-  "src/modules/driver/dashboard.js": "2cebd4e8bf9c83b87c8f3bea586488a137cec7b7c4363443641a8251e5d14588",
-  "src/modules/driver/index.js": "1812a70884e398c742c68b2753f04684162b5eec2f264dc87178f91115603015",
+  "src/modules/driver/dashboard.js": "acc45b3f5012923d8f36c8fac6bbad9e7f5916ea307a9715009d049e6fa4d071",
+  "src/modules/driver/index.js": "9d336e681d719ea1faa568c375624b85f100efa23c28c11761b15fb63c3077a4",
   "src/shared/components/account-profile.js": "364b93452ac545d49c29ea10906c5a14a2e36eb1f14f6f46620f819b729d7a8e",
   "src/shared/components/dialog-dismiss.js": "6cfc21454dfb0a3c2fb59fb42c72044ae60446c137734db04f4636f8069e47aa",
   "src/shared/components/interface-icons.js": "6622e19945b5d3b73f1c85a63fb9025884bcde0684dab6e39ff6717161fc1c72",
@@ -77,7 +77,7 @@ const ASSETS = {
   "src/styles/adm-geral-operations.css": "875d7ecb60f150e580469c2cb664acea14407c082fd8a48874689cb4a1d2eba3",
   "src/styles/application.css": "60ecd125b85c67b4f71f6d9efd05119d43034c27503d47c05994d335f62845d8",
   "src/styles/client-layout.css": "2ac165c0dd1ccbcaac8c0c5367a502fc9b2fe086dfc4bbc1bb2f9b818525e179",
-  "src/styles/driver-layout.css": "0a6a6e2aad2928500707e350e54008c25c6600562786195b7c2330d5a14bc0d1"
+  "src/styles/driver-layout.css": "9ddd9990ecc8d2932d2f85ea78af72099e13293007303f247f7c5d6907f68a4d"
 };
 // END GENERATED ASSETS
 

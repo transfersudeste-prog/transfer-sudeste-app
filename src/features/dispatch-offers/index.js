@@ -274,9 +274,9 @@ export function createDispatchOffers({runtime, $, bookingDate, bookingMoney, esc
   };
   holder.replaceChildren(button);
  }
- async function syncDriver(){
+ async function syncDriver(manual=false){
   if(replying||releaseBusy||!driverActive()||document.hidden)return;
-  if(loadingDriver){driverRefreshPending=true;return}
+  if(loadingDriver){if(manual){while(loadingDriver&&driverActive())await new Promise(r=>setTimeout(r,100));return syncDriver(true)}driverRefreshPending=true;return}
   const uid=runtime.session.user.id, cycle=serial, read=++driverRead;loadingDriver=true;
   try{
    const result=await rpc('ts_dispatch_queue_driver');
@@ -285,7 +285,8 @@ export function createDispatchOffers({runtime, $, bookingDate, bookingMoney, esc
    cancellable=new Set(result.cancellable);
    driverOfferView(result.offer);
    drawRelease();
-  }catch{}finally{
+   return true;
+  }catch(error){if(manual)throw error;}finally{
    loadingDriver=false;
    if(driverRefreshPending){driverRefreshPending=false;void syncDriver()}
   }
