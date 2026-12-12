@@ -20,7 +20,7 @@ export function reviewCards(data){
  const [s,r,b,p,v,pay,a]=data;const totals=summarizeValues(v)||{};
  const contact=c=>[['Nome',c?.name],['Telefone',c?.phone]];
  return [
- [0,'Serviço',[['Categoria',s.service]]],
+ [0,'Serviço',[['Categoria',s.serviceLabel||s.service]]],
  [1,'Trajeto',[['Data',r.date?.split('-').reverse().join('/')],['Horário',r.time],['Origem',r.origin],...(r.stops||[]).map((x,i)=>[`Parada ${i+1}`,`${x.address} · ${x.minutes} min`]),['Destino',r.destination],['Distância',Number.isFinite(r.distance?.km)?`${r.distance.km.toFixed(1)} km`:null]]],
  [2,'Embarque',[['Passageiros',b.passengers],['Bagagens',b.luggage],['Voo',b.flight],['Observações',b.notes]]],
  [3,'Cliente',[...contact(p.contractor),['Origem da solicitação',p.source]]],

@@ -61,21 +61,77 @@ async function tsCheckAdmin(){
  ts299Nav();
  return tsAdminAllowed;
 }
+const adminBookingPageSize=150;
+let adminReadGeneration=0;
+function adminBookingRange(){
+ if(ownerReservations()&&document.documentElement.dataset.admGeralLayout==='reservas')
+  return ownerPeriod(resPeriod,resDates);
+ if(!ownerReservations()&&tsCalSelected)return {start:tsCalSelected,end:tsCalSelected};
+ return null;
+}
+async function fetchAdminBookings(params,headers){
+ const query=new URLSearchParams({select:'*',deleted_at:'is.null',order:'created_at.desc,id.desc',
+  limit:String(adminBookingPageSize)});
+ for(const [key,value] of params)query.append(key,value);
+ const rows=await req('/rest/v1/bookings?'+query,{headers});
+ if(!Array.isArray(rows))throw Error('O servidor não retornou a lista de reservas.');
+ return rows;
+}
+async function readBookingRows(session){
+ if(!tsAdminAllowed||drillIds!==null||runtime.session?.user?.id!==session.user.id)return null;
+ const generation=adminReadGeneration;
+ const focus=liveFocus;
+ const range=adminBookingRange();
+ const active=()=>generation===adminReadGeneration&&focus===liveFocus&&drillIds===null&&tsAdminAllowed&&
+  runtime.session?.user?.id===session.user.id&&JSON.stringify(adminBookingRange())===JSON.stringify(range);
+ const headers={Authorization:'Bearer '+session.access_token};
+ const rows=await fetchAdminBookings([],headers);
+ if(!active())return null;
+ if(focus&&!rows.some(row=>row.id===focus)){
+  rows.push(...await fetchAdminBookings([['id','eq.'+focus]],headers));
+ }else if(!focus&&range){
+  const dates=[['pickup_date','gte.'+range.start],['pickup_date','lte.'+range.end]];
+  const merged=new Map(rows.map(row=>[row.id,row]));
+  let cursor;
+  while(active()){
+   const page=await fetchAdminBookings(cursor?[...dates,['or',cursor]]:dates,headers);
+   for(const row of page)merged.set(row.id,row);
+   if(page.length<adminBookingPageSize)return active()?{rows:[...merged.values()],isCurrent:active}:null;
+   const last=page[page.length-1];
+   const next='(created_at.lt.'+last.created_at+',and(created_at.eq.'+last.created_at+',id.lt.'+last.id+'))';
+   if(!last.created_at||!last.id||cursor===next)throw Error('Não foi possível continuar a consulta de reservas.');
+   cursor=next;
+  }
+ }
+ return active()?{rows,isCurrent:active}:null;
+}
 async function tsLoadAdmin(){
  if(!tsAdminAllowed)return;
  if(drillIds!==null){window.dispatchEvent(new Event("ts-reservation-drill-refresh"));return;}
- const target=$('adminBookings');target.textContent='Carregando reservas…';
+ const generation=++adminReadGeneration;
+ const uid=runtime.session?.user?.id;
+ const active=()=>generation===adminReadGeneration&&uid===runtime.session?.user?.id&&tsAdminAllowed&&drillIds===null;
+ const target=$('adminBookings');
+ target.textContent='Carregando reservas…';
  try{
-  const s=await current();if(!s)throw Error('Sessão expirada. Entre novamente.');
+  const s=await current();
+  if(!active())return;
+  if(!s||s.user.id!==uid)throw Error('Sessão expirada. Entre novamente.');
   const headers={Authorization:'Bearer '+s.access_token};
-  const [bookings,drivers]=await Promise.all([
-   req('/rest/v1/bookings?select=*&deleted_at=is.null&order=created_at.desc&limit=150',{headers}),
+  const [snapshot,drivers]=await Promise.all([
+   readBookingRows(s),
    req('/rest/v1/rpc/admin_list_drivers',{method:'POST',headers,body:'{}'})
   ]);
-  if(!tsAdminAllowed||runtime.session?.user?.id!==s.user.id||drillIds!==null)return;tsAdminRows=Array.isArray(bookings)?bookings:[];
+  if(!active()||!snapshot?.isCurrent())return;
+  await tsLoadDriverLookup(snapshot.rows);
+  if(!active()||!snapshot.isCurrent())return;
+  tsAdminRows=snapshot.rows;
   tsAdminDrivers=Array.isArray(drivers)?drivers:[];
-  await tsLoadDriverLookup(tsAdminRows);if(!tsAdminAllowed||runtime.session?.user?.id!==s.user.id)return;tsRenderAdmin();runtime.lastAdminSync=Date.now();
- }catch(e){target.textContent='Não foi possível carregar reservas: '+messageError(e)}
+  tsRenderAdmin();
+  runtime.lastAdminSync=Date.now();
+ }catch(e){
+  if(active())target.textContent='Não foi possível carregar reservas: '+messageError(e);
+ }
 }
 let liveFocus=null, drillIds=null;
 const drillNodes=[$("adminBookings"),$("adminResPages")];
@@ -111,7 +167,7 @@ function tsRenderAdmin(){
   ${tsDriverMini(b)}
   ${runtime.dispatchOffers?'<div class="ts-queue-booking" data-queue-booking="'+esc(id)+'" hidden></div>':''}
   <div class="ts-assign"><p class="ts-assign-title">${b.driver_id?'Substituir ou retirar motorista':'Designar motorista'}</p>
-   <div class="ts-assign-controls"><select class="ts-assign-select" data-booking="${esc(id)}" aria-label="Motorista da reserva ${esc(shortId)}"><option value="">Sem motorista designado</option>${tsAdminDrivers.map(d=>`<option value="${esc(d.driver_id)}" ${d.driver_id===b.driver_id?'selected':''}>${esc(d.full_name||'Motorista')}</option>`).join('')}</select><button type="button" class="ts-assign-save" data-booking="${esc(id)}">Salvar designação</button></div>
+   <div class="ts-assign-controls"><select class="ts-assign-select" data-booking="${esc(id)}" aria-label="Motorista da reserva ${esc(shortId)}"><option value="">Sem motorista designado</option>${runtime.dispatchOffers&&!b.driver_id&&!runtime.dispatchOffers.bookingState(id)&&b.service_type==='transfer'&&['pending','confirmed'].includes(state)?'<option value="queue">Enviar para a fila virtual</option>':''}${tsAdminDrivers.map(d=>`<option value="${esc(d.driver_id)}" ${d.driver_id===b.driver_id?'selected':''}>${esc(d.full_name||'Motorista')}</option>`).join('')}</select><button type="button" class="ts-assign-save" data-booking="${esc(id)}">Salvar designação</button></div>
    <p class="ts-assign-feedback" aria-live="polite">${tsAdminDrivers.length?'A designação não depende do pagamento.':'Nenhum motorista ativo cadastrado.'}</p>
   </div>
   <div class="ts-booking-footer"><button type="button" class="ts304-edit-booking" data-v292-edit="${esc(id)}" aria-label="Editar reserva ${esc(shortId)}" title="Editar reserva"><svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L9 17l-4 1 1-4Z"/></svg></button><button type="button" class="ts-share-booking" data-share-booking="${esc(id)}" aria-label="Compartilhar reserva ${esc(shortId)}"><svg xmlns="http://www.w3.org/2000/svg" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V2m0 0L7 7m5-5 5 5"/><path d="M5 11H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-1"/></svg></button><button type="button" class="ts-delete-booking" data-booking="${esc(id)}">Excluir</button><button type="button" class="v292-open-admin" data-v292-open="${esc(id)}">Detalhes ↗</button></div>
@@ -152,19 +208,69 @@ $('adminBookings').addEventListener('click',async event=>{
  const bookingId=button.dataset.booking;
  const row=tsAdminRows.find(b=>b.id===bookingId);if(!row)return;
  const newDriver=select.value||null;
+ const toQueue=newDriver==='queue';
  if((row.driver_id||null)===newDriver){feedback.textContent='Nenhuma alteração a salvar.';return}
  const label=newDriver?(tsAdminDrivers.find(d=>d.driver_id===newDriver)?.full_name||'motorista selecionado'):'nenhum motorista';
- if(!confirm('Confirmar '+(newDriver?'designação de '+label:'retirada do motorista')+' nesta reserva?'))return;
+ const confirmation=toQueue?'Enviar esta reserva para a fila virtual?':
+  'Confirmar '+(newDriver?'designação de '+label:'retirada do motorista')+' nesta reserva?';
+ if(!confirm(confirmation))return;
  button.disabled=true;feedback.classList.remove('error');feedback.textContent='Salvando designação…';
  try{
   const s=await current();if(!s)throw Error('Sessão expirada. Entre novamente.');
+  if(toQueue){
+   const queueState=await runtime.dispatchOffers.enqueue(bookingId);
+   if(runtime.session?.user?.id!==s.user.id||!tsAdminAllowed)return;
+   tsRenderAdmin();
+   const status=$('adminBookings').querySelector('.ts-assign-select[data-booking="'+bookingId+'"]')?.closest('.ts-assign')?.querySelector('.ts-assign-feedback');
+   if(status)status.textContent=queueState==='fallback'?'A reserva aguarda designação manual.':'Reserva encaminhada à fila virtual.';
+   return;
+  }
   if(!await runtime.dispatchOffers?.assign(bookingId,newDriver))await req('/rest/v1/rpc/admin_assign_booking_driver',{method:'POST',headers:{Authorization:'Bearer '+s.access_token},body:JSON.stringify({p_booking_id:bookingId,p_driver_id:newDriver})});
   row.driver_id=newDriver;tsRenderAdmin();
   const refreshed=document.querySelector('.ts-assign-select[data-booking="'+bookingId+'"]')?.closest('.ts-assign')?.querySelector('.ts-assign-feedback');
   if(refreshed)refreshed.textContent='Designação atualizada com sucesso.';
- }catch(e){feedback.textContent='Não foi possível salvar: '+messageError(e);feedback.classList.add('error');button.disabled=false}
+ }catch(e){feedback.textContent='Não foi possível salvar: '+messageError(e);feedback.classList.add('error')}
+ finally{button.disabled=false}
 });
-window.tsDeleteBooking=async id=>{const session=await current();if(!session)throw Error('Sessão expirada. Entre novamente.');return req('/rest/v1/rpc/admin_delete_booking',{method:'POST',headers:{Authorization:'Bearer '+session.access_token},body:JSON.stringify({p_booking_id:id})})};
+let bookingDeletion=null;
+const deleteModal=$('tsDeleteModal'), deleteConfirm=$('tsDeleteConfirm'), deleteFeedback=$('tsDeleteFeedback');
+function closeBookingDeletion(){
+ bookingDeletion=null;
+ deleteModal.classList.add('hidden');
+ deleteConfirm.disabled=false;
+ deleteFeedback.textContent='';
+}
+$('adminBookings').addEventListener('click',event=>{
+ const id=event.target.closest('.ts-delete-booking')?.dataset.booking, uid=runtime.session?.user?.id;
+ if(!uid||!tsAdminAllowed||!id||!tsAdminRows.some(row=>row.id===id))return;
+ bookingDeletion={id,uid};
+ $('tsDeleteInfo').textContent='Reserva #'+id.slice(0,8).toUpperCase();
+ deleteFeedback.textContent='';
+ deleteConfirm.disabled=false;
+ deleteModal.classList.remove('hidden');
+});
+$('tsDeleteCancel').onclick=closeBookingDeletion;
+deleteModal.addEventListener('click',event=>{if(event.target===deleteModal)closeBookingDeletion()});
+deleteConfirm.onclick=async()=>{
+ const selected=bookingDeletion;
+ const stillCurrent=()=>selected===bookingDeletion&&tsAdminAllowed&&selected?.uid===runtime.session?.user?.id;
+ if(!selected||deleteConfirm.disabled||!stillCurrent())return;
+ deleteConfirm.disabled=true;
+ deleteFeedback.textContent='Excluindo reserva…';
+ try{
+  const session=await current();
+  if(!stillCurrent())return;
+  if(session?.user?.id!==selected.uid)throw Error('Sessão expirada. Entre novamente.');
+  const result=await req('/rest/v1/rpc/admin_delete_booking',{
+   method:'POST',headers:{Authorization:'Bearer '+session.access_token},body:JSON.stringify({p_booking_id:selected.id})
+  });
+  if(!stillCurrent())return;
+  if(result?.success!==true)throw Error('O servidor não confirmou a exclusão.');
+  closeBookingDeletion();
+  $('adminRefresh').click();
+ }catch(error){if(stillCurrent())deleteFeedback.textContent=messageError(error)}
+ finally{if(stillCurrent())deleteConfirm.disabled=false}
+};
 
 function tsDrawCalendar(){
  const grid=$('tsCalGrid'),title=$('tsCalTitle');if(!grid||!title)return;
@@ -185,15 +291,15 @@ function tsDrawCalendar(){
 }
 $('tsCalPrev').onclick=()=>{tsCalMonth=new Date(tsCalMonth.getFullYear(),tsCalMonth.getMonth()-1,1);tsDrawCalendar()};
 $('tsCalNext').onclick=()=>{tsCalMonth=new Date(tsCalMonth.getFullYear(),tsCalMonth.getMonth()+1,1);tsDrawCalendar()};
-$('tsCalClear').onclick=()=>{tsCalSelected='';tsRenderAdmin()};
-$('tsCalGrid').onclick=e=>{const b=e.target.closest('[data-ts-date]');if(!b)return;tsCalSelected=tsCalSelected===b.dataset.tsDate?'':b.dataset.tsDate;tsRenderAdmin()};
+$('tsCalClear').onclick=()=>{tsCalSelected='';void tsLoadAdmin();};
+$('tsCalGrid').onclick=e=>{const b=e.target.closest('[data-ts-date]');if(!b)return;tsCalSelected=tsCalSelected===b.dataset.tsDate?'':b.dataset.tsDate;void tsLoadAdmin()};
 $('adminRefresh').onclick=()=>{resetRes();tsLoadAdmin()};
  $('adminResRefresh').onclick=()=>{resetRes();tsLoadAdmin()};
  $('adminResPrev').onclick=()=>{resPage=Math.max(0,resPage-1);resExpanded.clear();tsRenderAdmin()};
  $('adminResNext').onclick=()=>{resPage++;resExpanded.clear();tsRenderAdmin()};
- document.querySelectorAll('[data-res-period]').forEach(btn=>btn.onclick=()=>{resPeriod=btn.dataset.resPeriod;document.querySelectorAll('[data-res-period]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));resetRes();tsRenderAdmin()});
+ document.querySelectorAll('[data-res-period]').forEach(btn=>btn.onclick=()=>{resPeriod=btn.dataset.resPeriod;document.querySelectorAll('[data-res-period]').forEach(b=>b.setAttribute('aria-pressed',String(b===btn)));resetRes();void tsLoadAdmin()});
  $('adminResCustom').onclick=()=>{const f=$('adminResFilters');f.hidden=!f.hidden;};
- $('adminResApply').onclick=()=>{const iso=v=>v;const start=iso($('adminResStart').value),end=iso($('adminResEnd').value);if(start||end){try{ownerPeriod('custom',{start,end});}catch(e){alert(e.message);return}resPeriod='custom';resDates={start,end};document.querySelectorAll('[data-res-period]').forEach(b=>b.setAttribute('aria-pressed','false'));}resStatus=$('adminFilter').value;$('adminResFilters').hidden=true;resetRes();tsRenderAdmin()};
+ $('adminResApply').onclick=()=>{const iso=v=>v;const start=iso($('adminResStart').value),end=iso($('adminResEnd').value);if(start||end){try{ownerPeriod('custom',{start,end});}catch(e){alert(e.message);return}resPeriod='custom';resDates={start,end};document.querySelectorAll('[data-res-period]').forEach(b=>b.setAttribute('aria-pressed','false'));}resStatus=$('adminFilter').value;$('adminResFilters').hidden=true;resetRes();void tsLoadAdmin()};
  $('adminBookings').addEventListener('click',e=>{const t=e.target.closest('[data-res-toggle]');if(t){const id=t.dataset.resToggle;if(resExpanded.has(id))resExpanded.delete(id);else resExpanded.add(id);t.setAttribute('aria-expanded',String(resExpanded.has(id)));t.nextElementSibling.hidden=!resExpanded.has(id);return}const a=e.target.closest('[data-res-assign]');if(a){a.closest('article').querySelector('dialog').showModal();return}if(e.target.closest('.res-close'))e.target.closest('dialog').close()});
 $('adminFilter').onchange=()=>{if(!ownerReservations()){resetRes();tsRenderAdmin()}};
 $('adminSearch').oninput=()=>{resetRes();tsRenderAdmin()};
@@ -202,7 +308,7 @@ $('adminSearch').oninput=()=>{resetRes();tsRenderAdmin()};
 
 return {
  get allowed(){return tsAdminAllowed},
- set allowed(value){tsAdminAllowed=value;if(!value)ownerUserId=null},
+ set allowed(value){tsAdminAllowed=value;if(!value){ownerUserId=null;closeBookingDeletion()}},
  get isOwner(){return tsAdminAllowed&&ownerUserId!==null&&ownerUserId===runtime.session?.user?.id},
  get drillActive(){return drillIds!==null},
  async showDrill(ids,host,signal){
@@ -220,9 +326,24 @@ return {
  set rows(value){tsAdminRows=value},
  get drivers(){return tsAdminDrivers},
  set drivers(value){tsAdminDrivers=value},
- async focusBooking(id){const session=await current();if(!session||!this.isOwner)return;const rows=await req("/rest/v1/bookings?select=*&deleted_at=is.null&id=eq."+encodeURIComponent(id),{headers:{Authorization:"Bearer "+session.access_token}});if(!this.isOwner||runtime.session?.user?.id!==session.user.id||!rows?.length)return;tsAdminRows=tsAdminRows.filter(b=>b.id!==id).concat(rows);liveFocus=id;resPage=0;resExpanded.add(id);tsRenderAdmin();$("adminBookings").scrollIntoView({block:"start"});},
+ async focusBooking(id){
+  const session=await current();
+  if(!session||!this.isOwner)return false;
+  const rows=await fetchAdminBookings([['id','eq.'+id]],{Authorization:'Bearer '+session.access_token});
+  if(!this.isOwner||runtime.session?.user?.id!==session.user.id||
+     document.documentElement.dataset.admGeralLayout!=='reservas')return false;
+  if(!Array.isArray(rows)||rows.length!==1||rows[0].id!==id)throw Error('Reserva indisponível.');
+  tsAdminRows=tsAdminRows.filter(b=>b.id!==id).concat(rows);
+  liveFocus=id;
+  resPage=0;
+  resExpanded.add(id);
+  tsRenderAdmin();
+  $('adminBookings').scrollIntoView({block:'start'});
+  return true;
+ },
  render:tsRenderAdmin,
  updateNavigation:ts299Nav,
+ readBookingRows,
  refresh:tsLoadAdmin,
  check:tsCheckAdmin
 };

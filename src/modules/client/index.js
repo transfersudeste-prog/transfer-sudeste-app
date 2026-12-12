@@ -17,10 +17,17 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
  const compliments=['Ótimo motorista!','Pontual!','Atendimento excelente!','Prestativo!','Simpático!','Educado!'];
  const form=$('ts315Form'), dialog=$('ts315Dialog'), dialogBody=$('ts315DialogBody');
  const tracking=$('ts315Tracking'), bar=$('ts315TrackingBar');
+ const serviceGroup=form.querySelector('[data-client-step="0"]');
+ const serviceCodes=['transfer','city_tour','disposal','wedding'];
+ const serviceChoices=new Map([...serviceGroup.querySelectorAll('label.choice')].map((label,index)=>{
+  const input=label.querySelector('input'), caption=label.querySelector('span');
+  return [serviceCodes[index],{label,input,caption,original:caption.innerHTML}];
+ }));
  let step=0, rules=defaultRules, routeEstimate=null, formVersion=0, formBusy=false;
  let lastCreatedBooking=null;
  let serviceCategory=null;
  let rulesReady=false, rulesRequest=null;
+ let availablePaymentMethods=null, paymentRequest=null;
  let exclusive=false, checkedUid=null, checking=null, profile=null, profileRequest=null;
  let contact=null, contactRequest=null, identityVersion=0, confirmInProgress=false;
  const value=id=>$(id).value.trim();
@@ -40,8 +47,29 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
   return data;
  }
  const missingRoutine=err=>/Could not find the function .*schema cache/i.test(messageError(err));
- const paymentOptions=(selected='undefined')=>Object.entries(payments).map(([key,label])=>
-  `<option value="${key}"${key===selected?' selected':''}>${label}</option>`).join('');
+ const paymentAvailable=key=>key==='undefined'||availablePaymentMethods?.[key]!==false;
+ const paymentOptions=(selected='undefined',previous=null)=>Object.entries(payments).map(([key,label])=>
+  `<option value="${key}"${key===selected?' selected':''}${key===previous||paymentAvailable(key)?'':' disabled'}>${label}</option>`).join('');
+ function updatePaymentOptions(select, previous=null){
+  const selected=Object.hasOwn(payments,select.value)?select.value:'undefined';
+  select.innerHTML=paymentOptions(previous??'pix',previous);
+  select.value=selected;
+ }
+ function loadPaymentMethods(){
+  if(paymentRequest)return paymentRequest;
+  const seq=identityVersion;
+  const request=rpc('ts_payment_methods').then(methods=>{
+   if(seq!==identityVersion||!isClient())return null;
+   if(!methods||['pix','cash','debit_card','credit_card'].some(key=>typeof methods[key]!=='boolean')){
+    throw Error('Não foi possível consultar as formas de pagamento.');
+   }
+   availablePaymentMethods=methods;
+   updatePaymentOptions($('ts315PreferredPayment'));
+   return methods;
+  }).finally(()=>{if(paymentRequest===request)paymentRequest=null});
+  paymentRequest=request;
+  return request;
+ }
  const field=(label,text)=>`<div class="summary-line"><b>${esc(label)}</b><div>${esc(text)}</div></div>`;
  const link=(label,href)=>href?`<a class="back" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`:'';
  function webUrl(text){
@@ -115,7 +143,16 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
   ++identityVersion;
   resetLivePrice();
   checkedUid=null;exclusive=false;checking=null;profile=null;profileRequest=null;
-  contact=null;contactRequest=null;rules=defaultRules;rulesReady=false;rulesRequest=null;
+  contact=null;contactRequest=null;rules=defaultRules;rulesReady=false;rulesRequest=null;serviceCategory=null;
+  availablePaymentMethods=null;paymentRequest=null;
+  updatePaymentOptions($('ts315PreferredPayment'));
+  $('ts315Luggage').removeAttribute('max');
+  for(const [code,choice] of serviceChoices){
+   choice.caption.innerHTML=choice.original;
+   choice.input.disabled=code!=='transfer';
+   choice.label.removeAttribute('title');
+   serviceGroup.append(choice.label);
+  }
   resetReservations();
   lastCreatedBooking=null;
   for(const id of ['clientBookingConfirmation','clientRecentReservation'])$(id).replaceChildren();
@@ -135,11 +172,28 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
    if(!data||!Object.keys(defaultRules).every(key=>key==='booking_max_advance_days'||Object.hasOwn(data,key))){
     throw Error('Não foi possível consultar os parâmetros de agendamento.');
    }
+   if(!Array.isArray(categories))throw Error('Não foi possível consultar as categorias de serviço.');
    rules={booking_max_advance_days:null,...data};rulesReady=true;
-   serviceCategory=categories.find(c=>c.code==='transfer');
-   const group=form.querySelector('[data-client-step="0"]');const labels=[...group.querySelectorAll('label.choice')];const codes=['transfer','city_tour','disposal','wedding'];
-   for(const c of categories){const label=labels.find(l=>l.dataset.categoryCode===c.code)||labels[codes.indexOf(c.code)];if(!label)continue;label.dataset.categoryCode=c.code;const caption=label.querySelector('span');caption.textContent=c.name;if(c.status!=='active'){const badge=document.createElement('em');badge.className='booking-category-status';badge.textContent='em breve';caption.append(' ',badge);}label.title=c.description||'';label.querySelector('input').disabled=c.code!=='transfer'||c.status!=='active';group.append(label);}
-   if(serviceCategory){rules.booking_max_passengers=Math.min(Number(rules.booking_max_passengers),serviceCategory.passengers);$('ts315Luggage').max=serviceCategory.luggage||'';}
+   serviceCategory=categories.find(c=>c.code==='transfer')??null;
+   serviceChoices.get('transfer').input.disabled=serviceCategory?.status!=='active';
+   for(const c of categories){
+    const choice=serviceChoices.get(c.code==='hourly_driver'?'disposal':c.code);
+    if(!choice)continue;
+    const available=c.code==='transfer'&&c.status==='active';
+    choice.caption.textContent=c.name;
+    if(!available){
+     const badge=document.createElement('em');badge.className='booking-category-status';badge.textContent='em breve';
+     choice.caption.append(' ',badge);
+    }
+    choice.label.title=c.description||'';
+    choice.input.disabled=!available;
+    serviceGroup.append(choice.label);
+   }
+   const capacity=Number(serviceCategory?.passengers);
+   if(Number.isInteger(capacity)&&capacity>0)rules.booking_max_passengers=Math.min(Number(rules.booking_max_passengers),capacity);
+   const baggageLimit=Number(serviceCategory?.luggage);
+   if(Number.isInteger(baggageLimit)&&baggageLimit>0)$('ts315Luggage').max=baggageLimit;
+   else $('ts315Luggage').removeAttribute('max');
    $('ts315Passengers').max=rules.booking_max_passengers;
    refreshStopButtons();
    renderTracking();
@@ -381,6 +435,10 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
   if(next===1)syncTripDateTime();
   if(next===4&&(!$('ts315Passenger').hasChildNodes()||value('ts315For')==='self'))renderPassenger();
   if(next===2||next===3)scheduleLivePrice();
+  if(next===3&&isClient()){
+   const seq=identityVersion;
+   void loadPaymentMethods().catch(error=>{if(seq===identityVersion&&step===3)statusError('ts315FormError',error)});
+  }
   syncWizardButtons();
   if(changed&&activePage()===pages[0]){
    $('ts315StepName').focus({preventScroll:true});
@@ -471,6 +529,7 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
   }
  }
  function readDetails(){
+  if(serviceCategory?.status!=='active')throw Error('Categoria indisponível.');
   for(const screen of [1,2,4])validateFields(screen);
   const data={
    ...readItinerary(),
@@ -617,8 +676,14 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
   showStep(target);
  }
  async function detailsNext(){
-  if(!rulesReady&&!await loadRules())return;
+  const version=formVersion, identity=identityVersion;
+  const [currentRules,methods]=await Promise.all([rulesReady?rules:loadRules(),loadPaymentMethods()]);
+  if(!currentRules||!methods||version!==formVersion||identity!==identityVersion)return;
   const data=readDetails();
+  if(!paymentAvailable(data.preferred_payment_method)){
+   showStep(3);
+   throw Error('Forma de pagamento indisponível. Selecione outra opção.');
+  }
   if(pickup(data)-Date.now()<Number(rules.booking_min_advance_hours)*3600000){
    return supportDialog('Agendamento com pouca antecedência',
     `Para serviços com menos de ${rules.booking_min_advance_hours} horas de antecedência, fale com nossa equipe ou altere a data e o horário.`,
@@ -648,6 +713,20 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
   confirmInProgress=true;
   write('ts315FormError','Registrando reserva…');
   try{
+   const [currentRules,methods]=await Promise.all([loadRules(),loadPaymentMethods()]);
+   if(!currentRules||!methods||seq!==identityVersion||runtime.session?.user?.id!==uid)return;
+   if(routeEstimate?.data!==data)throw Error('Volte aos detalhes para atualizar o agendamento.');
+   if(serviceCategory?.status!=='active')throw Error('Categoria indisponível.');
+   if(data.passengers>currentRules.booking_max_passengers||
+      (Number(serviceCategory.luggage)>0&&data.luggage>Number(serviceCategory.luggage))){
+    showStep(2);
+    throw Error('A capacidade da categoria mudou. Confira passageiros e bagagens.');
+   }
+   if(!paymentAvailable(data.preferred_payment_method)){
+    routeEstimate=null;
+    showStep(3);
+    throw Error('Forma de pagamento indisponível. Selecione outra opção.');
+   }
    const b=firstRow(await rpc('ts_client_create_booking',{
     p_booking:{...data,terms_accepted:true,terms_version:'31.15'},p_route:route
    }));
@@ -667,7 +746,16 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
  }
  async function advanceForm(){
   if(formBusy)return;
-  if(step===0){if(serviceCategory&&serviceCategory.status!=='active'){write('ts315FormError','Categoria indisponível.');return;}showStep(1);return}
+  if(step===0){
+   if(isClient()&&serviceCategory?.status!=='active'){
+    const generation=identityVersion;
+    try{
+     if(!await loadRules()||generation!==identityVersion||step!==0)return;
+     if(serviceCategory?.status!=='active')throw Error('Categoria indisponível.');
+    }catch(error){if(generation===identityVersion)statusError('ts315FormError',error);return}
+   }
+   showStep(1);return;
+  }
   if(step===5){showStep(6);return}
   const generation=identityVersion;
   try{
@@ -1135,7 +1223,12 @@ export function createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, 
    <p class="field-error" id="ts315EditError" role="alert"></p>
    <div class="ts315-actions"><button type="button" class="back" id="ts315EditBack">Voltar</button><button type="submit" class="primary">Salvar alterações</button></div>
   </form>`);
-  $('ts315EditPayment').value=Object.hasOwn(payments,b.preferred_payment_method)?b.preferred_payment_method:'undefined';
+  const paymentSelect=$('ts315EditPayment');
+  paymentSelect.value=Object.hasOwn(payments,b.preferred_payment_method)?b.preferred_payment_method:'undefined';
+  updatePaymentOptions(paymentSelect,b.preferred_payment_method);
+  void loadPaymentMethods().then(methods=>{
+   if(methods&&paymentSelect.isConnected)updatePaymentOptions(paymentSelect,b.preferred_payment_method);
+  }).catch(()=>{});
   $('ts315EditBack').onclick=()=>showBooking(bookings.find(row=>row.id===b.id)||b);
   host.querySelector('form').onsubmit=async e=>{
    e.preventDefault();if(modalBusy)return;

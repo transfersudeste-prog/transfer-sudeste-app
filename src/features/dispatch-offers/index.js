@@ -80,6 +80,10 @@ export function createDispatchOffers({runtime, $, bookingDate, bookingMoney, esc
  function displayAdmin(){
   for(const node of $('adminBookings').querySelectorAll('[data-queue-booking]')){
    const job=bookingState(node.dataset.queueBooking);
+   const picker=node.closest('.ts-booking')?.querySelector('.ts-assign-select');
+   const queueOption=picker?.querySelector('option[value="queue"]');
+   if(queueOption)queueOption.disabled=Boolean(job);
+   if(picker?.selectedOptions[0]?.disabled)picker.value='';
    node.hidden=!job;
    if(!job){node.replaceChildren();continue}
    const live=job.offers.find(a=>a.state==='open');
@@ -91,10 +95,9 @@ export function createDispatchOffers({runtime, $, bookingDate, bookingMoney, esc
     (job.reason?'<p>'+esc(reasonLabel[job.reason]||'')+'</p>':'')+
     (attempts?'<details'+(attemptsOpen?' open':'')+'><summary>Tentativas ('+job.offers.length+')</summary><ul>'+attempts+'</ul></details>':'')+
     (['waiting','offered'].includes(job.state)?'<button type="button" class="back" data-queue-override="'+esc(job.booking_id)+'">Assumir designação manual</button>':'');
-   const picker=node.closest('.ts-booking')?.querySelector('.ts-assign-select');
    if(picker){
     const excluded=job.state==='fallback'&&job.reason==='exhausted'?new Set(adminData.queue.map(d=>d.driver_id)):new Set();
-    for(const option of picker.options)option.disabled=excluded.has(option.value);
+    for(const option of picker.options)if(option!==queueOption)option.disabled=excluded.has(option.value);
     if(picker.selectedOptions[0]?.disabled)picker.value='';
    }
   }
@@ -195,6 +198,12 @@ export function createDispatchOffers({runtime, $, bookingDate, bookingMoney, esc
   await rpc('ts_dispatch_queue_manual',{p_booking_id:id,p_driver_id:driver,p_assign:true});
   void syncAdmin(true);
   return true;
+ }
+ async function enqueue(id){
+  const result=await rpc('ts_dispatch_enqueue_booking',{p_booking_id:id});
+  if(result?.id!==id||!result.queue_state)throw Error('O servidor não confirmou a entrada na fila.');
+  await syncAdmin(true);
+  return result.queue_state;
  }
  function offerDetails(b){
   const fields=[['Serviço',b.service_type==='transfer'?'Transfer':b.service_type],
@@ -354,5 +363,5 @@ export function createDispatchOffers({runtime, $, bookingDate, bookingMoney, esc
   dispatchRequest=null;
   return result;
  }
- return {bookingState,renderAdminRows,syncAdmin,assign,sessionChanged,syncDriver,drawRelease,createBooking,updateDriverPresentation,refreshOfferSummary};
+ return {bookingState,renderAdminRows,syncAdmin,assign,enqueue,sessionChanged,syncDriver,drawRelease,createBooking,updateDriverPresentation,refreshOfferSummary};
 }

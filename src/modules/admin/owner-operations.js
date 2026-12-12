@@ -215,7 +215,8 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
 
   const bell = byId('admOpsBell'), badge = byId('admOpsUnread'), alertDialog = byId('admOpsAlertDialog');
   const seen = new Set();
-  let alertBusy = false, alertGeneration = 0;
+  const dismissed = new Set();
+  let loadingAlertGeneration = null, alertGeneration = 0;
   const alertKey = row => row.key || JSON.stringify([row.code,row.id,row.date,row.time,row.driver,row.severity]);
   let alertRows = [];
   function showUnread() {
@@ -254,42 +255,69 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
     const line=(name,text,cls)=>{const r=element('div',undefined,cls||'');r.append(icon(name),element('span',text));return r;};
     trip.append(element('strong',[row.id&&'#'+shortId(row.id),row.category==='transfer'?'Transfer':row.category,row.total!=null?money.format(row.total):null].filter(Boolean).join(' · ')),line('pin',row.origin||'Origem indisponível','adm-alert-origin'),line('pin',row.destination||'Destino indisponível','adm-alert-destination'),line('calendar',[date(row.date),row.time].filter(Boolean).join(' · ')));
     detailDialog.replaceChildren(head,info);
-    if(row.id){detailDialog.append(trip);const open=button('Abrir reserva','primary adm-alert-open');open.onclick=async()=>{open.disabled=true;try{await focusBooking(row.id);detailDialog.close();}catch(e){info.append(element('p','Não foi possível abrir a reserva.'));}finally{open.disabled=false;}};detailDialog.append(open);}
+    if(row.id){detailDialog.append(trip);const open=button('Abrir reserva','primary adm-alert-open');open.onclick=async()=>{open.disabled=true;try{if(await focusBooking(row.id))detailDialog.close();}catch(e){info.append(element('p','Não foi possível abrir a reserva.'));}finally{open.disabled=false;}};detailDialog.append(open);}
     detailDialog.showModal();
   }
   async function dismissAlert(row,control){
-    if(!isOwner()||!row.key||!confirm('Excluir esta notificação? A reserva será preservada.'))return;
+    const generation = alertGeneration;
+    const sameAccount = () => generation === alertGeneration && isOwner();
+    if(!sameAccount()||!row.key||!confirm('Excluir esta notificação? A reserva será preservada.'))return;
     control.disabled=true;
-    try{const session=await current();if(!session||!isOwner())return;await request('/rest/v1/rpc/ts_owner_dismiss_alert',{method:'POST',headers:{Authorization:'Bearer '+session.access_token},body:JSON.stringify({p_key:row.key})});alertRows=alertRows.filter(r=>r.key!==row.key);showUnread();renderList(byId('admOpsAlertItems'),alertRows,r=>alertCard(r,showAlertDetail,dismissAlert),'Nenhum alerta.');}catch(e){byId('admOpsAlertStatus').textContent='Não foi possível excluir a notificação.';}finally{control.disabled=false;}
+    try {
+      const session=await current();
+      if(!session||!sameAccount())return;
+      const removed=await request('/rest/v1/rpc/ts_owner_dismiss_alert',{
+        method:'POST',headers:{Authorization:'Bearer '+session.access_token},body:JSON.stringify({p_key:row.key})
+      });
+      if(!sameAccount())return;
+      if(removed!==true)throw Error('Exclusão não confirmada');
+      dismissed.add(row.key);
+      alertRows=alertRows.filter(item=>item.key!==row.key);
+      showUnread();
+      renderList(byId('admOpsAlertItems'),alertRows,item=>alertCard(item,showAlertDetail,dismissAlert),'Nenhum alerta.');
+      byId('admOpsAlertStatus').textContent='';
+    }catch{
+      if(sameAccount())byId('admOpsAlertStatus').textContent='Não foi possível excluir a notificação.';
+    }finally{control.disabled=false;}
   }
   async function refreshAlerts() {
-    if (!isOwner() || document.hidden || alertBusy) return;
-    bell.hidden = false;
-    alertBusy = true;
     const generation = alertGeneration;
+    if (!isOwner() || document.hidden || loadingAlertGeneration === generation) return;
+    bell.hidden = false;
+    loadingAlertGeneration = generation;
     try {
       const session = await current();
-      if (!session || !isOwner()) return;
+      if (!session || generation !== alertGeneration || !isOwner()) return;
       const rows = await request('/rest/v1/rpc/ts_owner_alert_feed', {method:'POST',headers:{Authorization:'Bearer '+session.access_token},body:'{}'});
       if (!Array.isArray(rows)) throw Error('Resposta inválida');
       rows.sort((a,b)=>a.severity-b.severity);
       if (generation !== alertGeneration || !isOwner()) return;
-      alertRows = rows;
-      if (alertDialog.open) rows.forEach(row => seen.add(alertKey(row)));
-      await syncRead(rows, alertDialog.open, generation);
+      const unique = new Map();
+      for (const row of rows) {
+        const key = alertKey(row);
+        if (!dismissed.has(key) && !unique.has(key)) unique.set(key, row);
+      }
+      alertRows = [...unique.values()];
+      if (alertDialog.open) alertRows.forEach(row => seen.add(alertKey(row)));
+      await syncRead(alertRows, alertDialog.open, generation);
       if (generation !== alertGeneration || !isOwner()) return;
       showUnread();
-      renderList(byId('admOpsAlertItems'), rows, row=>alertCard(row,showAlertDetail,dismissAlert), 'Nenhum alerta identificado nas fontes disponíveis.');
+      renderList(byId('admOpsAlertItems'), alertRows, row=>alertCard(row,showAlertDetail,dismissAlert), 'Nenhum alerta identificado nas fontes disponíveis.');
       byId('admOpsAlertStatus').textContent = '';
     } catch (error) {
       if (generation === alertGeneration && isOwner()) byId('admOpsAlertStatus').textContent = failureText(error);
-    } finally { alertBusy = false; }
+    } finally {
+      if (loadingAlertGeneration === generation) loadingAlertGeneration = null;
+    }
   }
   bell.addEventListener('click', () => {
     if (!isOwner()) return;
     alertRows.forEach(row => seen.add(alertKey(row))); showUnread();
     alertDialog.showModal();
-    void syncRead(alertRows,true,alertGeneration).catch(error => { byId('admOpsAlertStatus').textContent = failureText(error); });
+    const generation = alertGeneration;
+    void syncRead(alertRows,true,generation).catch(error => {
+      if (generation === alertGeneration && isOwner()) byId('admOpsAlertStatus').textContent = failureText(error);
+    });
     void refreshAlerts();
   });
   byId('admOpsAlertClose').addEventListener('click', () => alertDialog.close());
@@ -637,8 +665,10 @@ export function installOwnerOperations({current, request, isOwner, startBookingD
     clearReservationResults(){if(drill && usesReservationCards(drill.key))closeResults("clear");},
     refreshSoon,
     reset() {
+      alertGeneration++; bell.hidden = true; badge.hidden = true; seen.clear(); dismissed.clear(); alertRows = [];
+      byId('admOpsAlertItems').replaceChildren();
+      byId('admOpsAlertStatus').textContent = '';
       setRoute(null);
-      alertGeneration++; bell.hidden = true; badge.hidden = true; seen.clear(); alertRows = [];
       if (alertDialog.open) alertDialog.close();
       if (detailDialog.open) detailDialog.close();
       drill = null;

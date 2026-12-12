@@ -17,17 +17,34 @@ export function createRealtimeConnection({url, publicKey, makeSocket = address =
   }
 
   function connect({owner, token, topics, onUpdate}) {
-    if (current?.owner === owner && current.token === token) return;
+    const subscriptions = JSON.stringify(topics);
+    if (current?.owner === owner && current.token === token && current.subscriptions === subscriptions) return;
     disconnect();
 
     const ws = makeSocket(address.href);
-    const state = {owner, token, ws, ready: new Set(), heartbeatRef: null};
+    const state = {owner, token, subscriptions, ws, ready: new Set(), heartbeatRef: null};
+    const joining = new Map();
     current = state;
     let ref = 0;
     function send(topic, event, payload) {
       const id = String(++ref);
       ws.send(JSON.stringify({topic, event, payload, ref: id}));
       return id;
+    }
+
+    function joinMissingTopics() {
+      for (const {topic, changes = [], isPrivate = false} of topics) {
+        if (state.ready.has(topic)) continue;
+        joining.set(topic, send(topic, 'phx_join', {
+          config: {
+            broadcast: {ack: false, self: false},
+            presence: {key: ''},
+            postgres_changes: changes,
+            private: isPrivate
+          },
+          access_token: token
+        }));
+      }
     }
 
     state.connectionTimeout = setTimeout(() => {
@@ -37,17 +54,7 @@ export function createRealtimeConnection({url, publicKey, makeSocket = address =
     ws.onopen = () => {
       if (current !== state) return;
       clearTimeout(state.connectionTimeout);
-      for (const {topic, changes = [], isPrivate = false} of topics) {
-        send(topic, 'phx_join', {
-          config: {
-            broadcast: {ack: false, self: false},
-            presence: {key: ''},
-            postgres_changes: changes,
-            private: isPrivate
-          },
-          access_token: token
-        });
-      }
+      joinMissingTopics();
       state.heartbeat = setInterval(() => {
         if (current !== state) return;
         if (state.heartbeatRef !== null) {
@@ -55,6 +62,7 @@ export function createRealtimeConnection({url, publicKey, makeSocket = address =
           return;
         }
         state.heartbeatRef = send('phoenix', 'heartbeat', {});
+        joinMissingTopics();
       }, HEARTBEAT_MS);
     };
 
@@ -73,13 +81,17 @@ export function createRealtimeConnection({url, publicKey, makeSocket = address =
       const joined = topics.find(({topic}) => topic === message?.topic);
       if (!joined) return;
 
-      if (message.event === 'phx_reply' && message.payload?.status === 'ok') {
-        if (state.ready.has(message.topic)) return;
+      if (message.event === 'phx_reply') {
+        const joinRef = joining.get(message.topic);
+        if (!joinRef || String(message.ref) !== joinRef) return;
+        joining.delete(message.topic);
+        if (message.payload?.status !== 'ok') return;
         state.ready.add(message.topic);
         onUpdate();
       } else if (message.event === 'postgres_changes' || message.event === 'broadcast') {
-        onUpdate();
+        if (state.ready.has(message.topic)) onUpdate();
       } else if (message.event === 'phx_close' || message.event === 'phx_error') {
+        joining.delete(message.topic);
         if (state.ready.delete(message.topic)) disconnect(owner);
       }
     };

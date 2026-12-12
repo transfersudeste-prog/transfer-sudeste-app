@@ -1,7 +1,7 @@
 import {loadPhoneLibrary} from '../../core/services/phone-library.js';
 import {interfaceIcon as icon} from '../../shared/components/interface-icons.js';
 
-export function createDriver({runtime, $, bookingDate, current, esc, messageError, openAuth, req, selectMode}) {
+export function createDriver({runtime, $, bookingDate, current, esc, messageError, req, beginDriverFirstAccess}) {
 async function driverIsExclusive(token){
  try{
   const opts={method:'POST',headers:{Authorization:'Bearer '+token},body:'{}'};const [owner,admin,driver]=await Promise.all(['is_owner','is_admin','is_exclusive_driver_account'].map(r=>req('/rest/v1/rpc/'+r,opts)));return owner!==true&&admin!==true&&driver===true&&runtime.session?.access_token===token;
@@ -10,28 +10,62 @@ async function driverIsExclusive(token){
   return false;
  }
 }
-async function driverNeedsPasswordChange(token){
- if(!(await driverIsExclusive(token)))return false;
- const rows=await req('/rest/v1/profiles?select=must_change_password&limit=1',{
-  headers:{Authorization:'Bearer '+token}
- }).catch(()=>[]);
- if(!Array.isArray(rows)||!rows[0]?.must_change_password)return false;
- const user=await req('/auth/v1/user',{headers:{Authorization:'Bearer '+token}});
+async function driverNeedsPasswordChange(session){
+ const headers={Authorization:'Bearer '+session.access_token};
+ const rows=await req('/rest/v1/profiles?select=must_change_password&id=eq.'+encodeURIComponent(session.user.id),{headers});
+ if(!Array.isArray(rows)||rows.length!==1)throw Error('Não foi possível verificar o primeiro acesso.');
+ if(!rows[0].must_change_password)return false;
+ const user=await req('/auth/v1/user',{headers});
+ if(user?.id!==session.user.id)throw Error('Não foi possível verificar o primeiro acesso.');
  return !user.user_metadata?.driver_password_changed;
 }
-async function driverRouteAfterLogin(status){
+async function driverRouteAfterLogin(status, stillCurrent = () => true){
  $('driverChangeModal').classList.add('hidden');
- const s=await current();if(!s)return;
- if(!(await driverIsExclusive(s.access_token)))return false;
- const needsPassword=await driverNeedsPasswordChange(s.access_token);
- if(runtime.session?.user?.id!==s.user.id||runtime.admin.allowed)return false;
- if(needsPassword){
+ $('driverCredentialsModal').classList.add('hidden');
+ const s=await current();
+ if(!s||!stillCurrent()||!(await driverIsExclusive(s.access_token)))return false;
+ let firstAccess=null;
+ let needsPassword=false;
+ if(status==='approved'){
+  firstAccess=await req('/rest/v1/rpc/ts_driver_first_access_status',{
+   method:'POST',headers:{Authorization:'Bearer '+s.access_token},body:'{}'
+  });
+  if(firstAccess==='legacy')needsPassword=await driverNeedsPasswordChange(s);
+  else if(!['required','active'].includes(firstAccess))return false;
+ }
+ if(!stillCurrent()||runtime.session?.user?.id!==s.user.id||runtime.admin.allowed)return false;
+ if(firstAccess==='required'){
+  driverRoleState=null;
+  window.tsBaseNavigate('conta');
+  $('installModal').classList.add('hidden');
+  $('driverCredentialEmail').textContent=s.user.email||'';
+  $('driverCredentialsModal').classList.remove('hidden');
+ }else if(needsPassword){
   window.tsBaseNavigate('conta');
   $('driverChangeModal').classList.remove('hidden');
  }else driverShowPanel(status);
  return true;
 }
 let driverRoleState=null;
+let checkingApproval=false;
+async function refreshPendingApproval(){
+ const uid=runtime.session?.user?.id;
+ const stillCurrent=()=>uid===runtime.session?.user?.id&&driverRoleState==='pending'&&
+  !document.hidden&&!runtime.admin.allowed&&$('motoristaPainel').classList.contains('active');
+ if(!uid||checkingApproval||!stillCurrent())return;
+ checkingApproval=true;
+ try{
+  const session=await current();
+  if(session?.user?.id!==uid||!stillCurrent())return;
+  const status=await req('/rest/v1/rpc/driver_access_status',{
+   method:'POST',headers:{Authorization:'Bearer '+session.access_token},body:'{}'
+  });
+  if(stillCurrent()&&['approved','rejected','disabled'].includes(status))
+   await driverRouteAfterLogin(status,stillCurrent);
+ }catch(error){
+  console.warn('Não foi possível consultar a aprovação do motorista:',messageError(error));
+ }finally{checkingApproval=false;}
+}
 function driverShowPanel(status){
  driverRoleState=status;
  document.body.classList.toggle('driver-account',status==='approved');
@@ -412,15 +446,18 @@ async function syncDriver(){
  if(!runtime.realtime.isReady('driver',privateTopic)&&Date.now()-lastBookingsSync>30000)scheduleDriverRefresh();
 }
 setInterval(()=>void syncDriver(),4000);
+setInterval(()=>void refreshPendingApproval(),15000);
 document.addEventListener('visibilitychange',()=>{
  if(canSync()){void syncDriver();scheduleDriverRefresh()}
  else runtime.realtime.disconnect('driver');
+ void refreshPendingApproval();
 });
+window.addEventListener('pageshow',()=>void refreshPendingApproval());
 $('ts318ConfirmBack').onclick=()=>$('ts318Confirm').classList.add('hidden');
  $('ts319DetailClose').onclick=()=>ts318List();
 
 $('ts315FinishCancel').onclick=()=>$('ts315FinishModal').classList.add('hidden');
-$('driverCredentialLogin').onclick=()=>{$('driverCredentialsModal').classList.add('hidden');selectMode('login');$('authEmail').value=$('driverCredentialEmail').textContent;$('authPassword').value=$('driverCredentialPassword').textContent;openAuth();};
+$('driverCredentialLogin').onclick=()=>beginDriverFirstAccess();
 $('driverChangeSubmit').onclick=async()=>{const pass=$('driverChangePassword').value,confirmPass=$('driverChangeConfirm').value,btn=$('driverChangeSubmit');if(pass.length<6||pass!==confirmPass){$('driverChangeFeedback').textContent='Informe uma senha de pelo menos 6 caracteres e confirme corretamente.';return}btn.disabled=true;try{const s=await current();if(!s)throw Error('Sessão expirada. Faça login novamente.');await req('/auth/v1/user',{method:'PUT',headers:{Authorization:'Bearer '+s.access_token},body:JSON.stringify({password:pass,data:{driver_password_changed:true}})});$('driverChangeModal').classList.add('hidden');const status=await req('/rest/v1/rpc/driver_access_status',{method:'POST',headers:{Authorization:'Bearer '+s.access_token},body:'{}'});driverShowPanel(status)}catch(e){$('driverChangeFeedback').textContent=messageError(e)}finally{btn.disabled=false}};
 $('driverPanelSignOut').onclick=()=>{driverRoleState=null;$('ts316DriverNav').classList.add('hidden');document.querySelectorAll('.nav button[data-page]').forEach(b=>{b.classList.toggle('hidden',ts313Pages.includes(b.dataset.page))});$('signOut').click()};
 const driverBaseNavigate=window.tsNavigate;

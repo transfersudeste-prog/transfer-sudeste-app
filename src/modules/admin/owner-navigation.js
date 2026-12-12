@@ -44,6 +44,12 @@ export function installOwnerNavigation({isOwner, selectManagementTab, hasPending
   let dispatchBaseline = null;
   let pendingNavigation = null;
 
+  function cancelPendingNavigation() {
+    const pending = pendingNavigation;
+    pendingNavigation = null;
+    pending?.cancel();
+  }
+
   function dispatchDraft() {
     return JSON.stringify([ownerDispatchSnapshot(), ...[...dispatch.querySelectorAll('input, textarea, select')].map(field =>
       field.type === 'radio' || field.type === 'checkbox' ? field.checked : field.value)]);
@@ -72,7 +78,7 @@ export function installOwnerNavigation({isOwner, selectManagementTab, hasPending
     if (currentRoute) selectManagementTab('overview');
     currentRoute = null;
     dispatchBaseline = null;
-    pendingNavigation = null;
+    cancelPendingNavigation();
     if (actions.open) actions.close();
     clearLayout();
     onReset();
@@ -112,7 +118,7 @@ export function installOwnerNavigation({isOwner, selectManagementTab, hasPending
     }
   }
 
-  function navigate(id) {
+  function navigate(id, onComplete = () => {}) {
     if (!isOwner()) {
       if (!navigation.hidden) reset();
       if (Object.hasOwn(routes, id)) return;
@@ -130,6 +136,7 @@ export function installOwnerNavigation({isOwner, selectManagementTab, hasPending
         clearLayout();
         previousNavigate(id);
       }
+      onComplete(true);
     };
     const leavingDispatchWithDraft = from === 'home' && route?.view !== 'home' &&
       dispatchBaseline !== null && dispatchDraft() !== dispatchBaseline;
@@ -140,25 +147,26 @@ export function installOwnerNavigation({isOwner, selectManagementTab, hasPending
       [...document.getElementById(from).querySelectorAll('#v292Whatsapp, [data-f314-field]')]
         .some(field => field.value !== field.defaultValue);
     if (!leavingDispatchWithDraft && !leavingUnsavedAssignment && !leavingUnsavedSettings) return proceed();
-    if (actions.open) return;
+    if (actions.open) return onComplete(false);
     leaveText.textContent = leavingDispatchWithDraft
       ? 'O despacho ainda não foi confirmado. Você poderá retomar o preenchimento nesta sessão.'
       : leavingUnsavedAssignment
         ? 'A designação selecionada ainda não foi salva. Ela poderá ser descartada ao sair.'
         : 'As configurações editadas ainda não foram salvas. As alterações poderão ser descartadas ao sair.';
-    pendingNavigation = proceed;
+    pendingNavigation = {proceed, cancel: () => onComplete(false)};
     actions.showModal();
   }
 
   document.getElementById('admGeralLeaveCancel').addEventListener('click', () => actions.close());
   document.getElementById('admGeralLeaveConfirm').addEventListener('click', () => {
-    const proceed = pendingNavigation;
+    const pending = pendingNavigation;
     pendingNavigation = null;
     actions.close();
-    if (isOwner()) proceed?.();
+    if (isOwner()) pending?.proceed();
+    else pending?.cancel();
   });
   actions.addEventListener('close', () => {
-    if (!actions.open) pendingNavigation = null;
+    if (!actions.open) cancelPendingNavigation();
   });
   back.addEventListener('click', () => {
     const parent = routes[currentRoute]?.parent;
@@ -172,9 +180,13 @@ export function installOwnerNavigation({isOwner, selectManagementTab, hasPending
       if (target) navigate(target.dataset.admGeralRoute);
     });
   }
-  window.tsNavigate = navigate;
+  window.tsNavigate = id => navigate(id);
   return {
     reset,
+    openReservations() {
+      if (!isOwner()) return Promise.resolve(false);
+      return new Promise(resolve => navigate('admGeralReservas', resolve));
+    },
     markDispatchSaved() { if (isOwner()) dispatchBaseline = dispatchDraft(); },
     openManagementTab(tab) {
       if (!isOwner() || !Object.hasOwn(tabRoutes, tab)) return false;

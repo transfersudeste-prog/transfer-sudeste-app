@@ -29,7 +29,9 @@ const $=id=>document.getElementById(id);
 const money=n=>Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let mode='login',afterLogin=null,authBusy=false,bookingBusy=false;
+let passwordRecovery=null;
 const realtime=createRealtimeConnection({url:BASE,publicKey:KEY});
+const ADMIN_BOOKINGS_TOPIC='realtime:ts_admin_bookings';
 let ts312Timer=null,ts312Busy=false,ts312Dirty=false,ts312Last=0;
 function ts312Stop(){
  realtime.disconnect('admin');
@@ -37,12 +39,32 @@ function ts312Stop(){
  ts312Dirty=false;
 }
 function ts312Active(){return !!(!document.hidden&&admin.allowed&&auth.session?.user?.id&&document.querySelector('#administracao.active'));}
+function ts312Editing(){
+ return Boolean(document.querySelector('#ts295Edit:not(.hidden), .res-assign-dialog[open]')||
+  document.activeElement?.matches('.ts-assign-select')||
+  [...document.querySelectorAll('.ts-assign-select')].some(select=>
+   select.value!==(admin.rows.find(row=>row.id===select.dataset.booking)?.driver_id||'')));
+}
 async function ts312Refresh(){
- if(!ts312Active()||ts312Busy||admin.drillActive)return;
- // Do not replace a driver's unsaved assignment or an open editing dialog.
- if(document.activeElement?.matches('.ts-assign-select')||Array.from(document.querySelectorAll('.ts-assign-select')).some(el=>el.value!==(admin.rows.find(b=>String(b.id)===el.dataset.booking)?.driver_id||'')))return;
+ if(!ts312Active()||ts312Busy||admin.drillActive||ts312Editing())return;
  ts312Busy=true;const uid=auth.session.user.id;ts312Dirty=false;
- try{const se=await current();if(!se||se.user.id!==uid)return;const rows=await req('/rest/v1/bookings?select=*&deleted_at=is.null&order=created_at.desc&limit=150',{headers:{Authorization:'Bearer '+se.access_token}});if(!ts312Active()||auth.session.user.id!==uid)return;if(Array.isArray(rows)&&JSON.stringify(rows)!==JSON.stringify(admin.rows)){admin.rows=rows;await tsLoadDriverLookup(rows);if(ts312Active()&&auth.session.user.id===uid)admin.render();}ts312Last=Date.now();}catch(e){ts312Dirty=true;console.warn('Atualização automática:',e)}finally{ts312Busy=false;}
+ try{
+  const session=await current();
+  if(!session||session.user.id!==uid)return;
+  const snapshot=await admin.readBookingRows(session);
+  if(!snapshot?.isCurrent()||!ts312Active()||auth.session.user.id!==uid)return;
+  if(JSON.stringify(snapshot.rows)!==JSON.stringify(admin.rows)){
+   await tsLoadDriverLookup(snapshot.rows);
+   if(!snapshot.isCurrent()||!ts312Active()||auth.session.user.id!==uid)return;
+   if(ts312Editing()){ts312Dirty=true;return;}
+   admin.rows=snapshot.rows;
+   admin.render();
+  }
+  ts312Last=Date.now();
+ }catch(e){
+  ts312Dirty=true;
+  console.warn('Atualização automática:',e);
+ }finally{ts312Busy=false;}
 }
 function ts312Connect(activeSession){
  if(!ts312Active()||!activeSession||activeSession.user.id!==auth.session?.user?.id){
@@ -52,7 +74,7 @@ function ts312Connect(activeSession){
   owner:'admin',
   token:activeSession.access_token,
   topics:[
-   {topic:'realtime:ts_admin_bookings',changes:[{event:'*',schema:'public',table:'bookings'}]},
+   {topic:ADMIN_BOOKINGS_TOPIC,changes:[{event:'*',schema:'public',table:'bookings'}]},
    ...(admin.isOwner?[{topic:'realtime:ts_owner_finance',changes:[{event:'*',schema:'public',table:'driver_financial_entries'}]}]:[]),
    ...(dispatchOffers?[{topic:'realtime:ts:dispatch:admin',isPrivate:true}]:[])
   ],
@@ -68,7 +90,7 @@ function ts312Connect(activeSession){
 setInterval(()=>{
  if(!ts312Active()){ts312Stop();return}
  void current().then(ts312Connect);
- if(ts312Dirty||(!realtime.isReady('admin')&&Date.now()-ts312Last>12000))void ts312Refresh();
+ if(ts312Dirty||(!realtime.isReady('admin',ADMIN_BOOKINGS_TOPIC)&&Date.now()-ts312Last>12000))void ts312Refresh();
 },4000);
 document.addEventListener('visibilitychange',()=>{
  if(ts312Active()){ts312Dirty=true;void current().then(ts312Connect);void ts312Refresh()}
@@ -97,12 +119,18 @@ const auth=createSessionStore({
   admin.allowed=false;
   admGeral.reset();
   operations.reset();
+  resetCompanyGeneral();
+  tsEditReset?.();
+  tsFinanceReset?.();
   admin.rows=[];
   admin.drivers=[];
   $('driverPanelBookings').textContent='';
   $('ts318DriverDetail').innerHTML='';
   $('ts318Confirm').classList.add('hidden');
   $('driverChangeModal').classList.add('hidden');
+  $('driverCredentialsModal').classList.add('hidden');
+  clearPasswordRecovery();
+  resetDriverAdministration();
  },
  changed(previous,next){
   ts315.sessionChanged(previous,next);
@@ -110,7 +138,7 @@ const auth=createSessionStore({
  }
 });
 const {current,set:setSession}=auth;
-function renderAuth(){const logged=!!auth.session?.user;$('accountButton').textContent=logged?'Minha conta':'Entrar';$('authSigned').classList.toggle('hidden',!logged);$('authForms').classList.toggle('hidden',logged);if(logged){$('authUser').textContent='Conectado como '+(auth.session.user.email||'cliente');if(!$('clientEmail').value&&!$('clientEmail').dataset.touched&&!admin.allowed)$('clientEmail').value=auth.session.user.email||''}if(document.querySelector('#reservas.active'))loadBookings()}
+function renderAuth(){const logged=!!auth.session?.user;$('accountButton').textContent=logged?'Minha conta':'Entrar';$('authSigned').classList.toggle('hidden',!logged||Boolean(passwordRecovery));$('authForms').classList.toggle('hidden',logged||Boolean(passwordRecovery));if(logged){$('authUser').textContent='Conectado como '+(auth.session.user.email||'cliente');if(!$('clientEmail').value&&!$('clientEmail').dataset.touched&&!admin.allowed)$('clientEmail').value=auth.session.user.email||''}if(document.querySelector('#reservas.active'))loadBookings()}
 function selectMode(m){mode=m;$('tabLogin').classList.toggle('selected',m==='login');$('tabSignup').classList.toggle('selected',m==='signup');$('authSubmit').textContent=m==='login'?'Entrar':'Criar conta';$('authPassword').autocomplete=m==='login'?'current-password':'new-password';feedback('')}
 let accountReturnPage=null;
 function openAuth(callback=null){
@@ -118,7 +146,10 @@ function openAuth(callback=null){
  if(active!=='conta'){
   accountReturnPage=active==='motoristaPainel'?driver.currentPage:active;
  }
- afterLogin=callback;$('ts315PasswordHint').textContent='Defina sua nova senha para recuperar o acesso.';$('authReset').classList.add('hidden');window.tsNavigate('conta');renderAuth()}
+ afterLogin=callback;
+ clearPasswordRecovery();
+ window.tsNavigate('conta');renderAuth()
+}
 $('clientEmail').addEventListener('input',()=>{$('clientEmail').dataset.touched='1'});$('accountButton').onclick=()=>{
  if(auth.session?.user&&$('conta').classList.contains('active')&&!$('authSigned').classList.contains('hidden'))$('accountClose').click();
  else openAuth();
@@ -126,6 +157,7 @@ $('clientEmail').addEventListener('input',()=>{$('clientEmail').dataset.touched=
  const fallback=admin.allowed?'administracao':'home';
  const back=accountReturnPage;
  afterLogin=null;
+ if(passwordRecovery){clearPasswordRecovery();renderAuth()}
  if(back&&back!=='tsRoleAccess'&&$(back)){window.tsNavigate(back);return}
  if(back?.startsWith('motorista')&&driver.role){window.tsNavigate(back);return}
  window.tsNavigate(fallback);
@@ -166,9 +198,160 @@ async function signOutAccount(){
  if(s)void req('/auth/v1/logout',{method:'POST',headers:{Authorization:'Bearer '+s.access_token}}).catch(()=>{});
  setSession(null);admin.allowed=false;admin.updateNavigation();window.tsNavigate('home');
 }
-$('authRecover').onclick=async()=>{const email=$('authEmail').value.trim();if(!email){feedback('Digite seu e-mail para receber o link de recuperação.');return}try{await req('/auth/v1/recover?redirect_to='+encodeURIComponent(location.origin+location.pathname),{method:'POST',body:JSON.stringify({email})});feedback('Se o e-mail estiver cadastrado, você receberá instruções de recuperação.')}catch(e){feedback(messageError(e))}};
-$('authSavePassword').onclick=async()=>{const pass=$('authNewPassword').value;if(pass.length<6){feedback('A nova senha precisa ter pelo menos 6 caracteres.');return}try{const s=await current();if(!s)throw Error('Link expirado. Solicite outro link de recuperação.');await req('/auth/v1/user',{method:'PUT',headers:{Authorization:'Bearer '+s.access_token},body:JSON.stringify({password:pass})});$('authReset').classList.add('hidden');$('authNewPassword').value='';renderAuth();feedback('Senha atualizada com sucesso.')}catch(e){feedback(messageError(e))}};
-async function handleAuthRedirect(){const hash=new URLSearchParams(location.hash.slice(1));const query=new URLSearchParams(location.search);if(hash.get('error_description')){openAuth();feedback(hash.get('error_description'));history.replaceState(null,'',location.pathname);return}if(hash.get('access_token')){const user=await req('/auth/v1/user',{headers:{Authorization:'Bearer '+hash.get('access_token')}}).catch(()=>null);if(user)setSession({access_token:hash.get('access_token'),refresh_token:hash.get('refresh_token'),expires_at:Math.floor(Date.now()/1000)+Number(hash.get('expires_in')||3600),user});const reset=hash.get('type')==='recovery';history.replaceState(null,'',location.pathname);openAuth();if(reset){$('authForms').classList.add('hidden');$('authSigned').classList.add('hidden');$('authReset').classList.remove('hidden')}else feedback('E-mail confirmado. Sua conta está pronta.');return}if(query.get('code')){try{const code=query.get('code');const r=await req('/auth/v1/token?grant_type=pkce',{method:'POST',body:JSON.stringify({auth_code:code,code_verifier:sessionStorage.getItem('ts-code-verifier')||''})});setSession({...r,expires_at:Math.floor(Date.now()/1000)+r.expires_in});history.replaceState(null,'',location.pathname);openAuth()}catch{}}}
+function sendRecoveryEmail(email, redirect=location.origin+location.pathname){
+ return req('/auth/v1/recover?redirect_to='+encodeURIComponent(redirect),{
+  method:'POST',body:JSON.stringify({email})
+ });
+}
+$('authRecover').onclick=async()=>{
+ const email=$('authEmail').value.trim();
+ if(!email){feedback('Digite seu e-mail para receber o link de recuperação.');return}
+ try{
+  await sendRecoveryEmail(email);
+  feedback('Se o e-mail estiver cadastrado, você receberá instruções de recuperação.');
+ }catch(e){feedback(messageError(e))}
+};
+async function beginDriverFirstAccess(){
+ const session=auth.session;
+ if(!session?.user?.email||$('driverCredentialsModal').classList.contains('hidden'))return;
+ const {id,email}=session.user, button=$('driverCredentialLogin');
+ if(button.disabled)return;
+ button.disabled=true;
+ let sent=false;
+ try{
+  await sendRecoveryEmail(email);
+  sent=true;
+ }catch{
+  // The initial password was generated during signup. Retry by email instead.
+ }finally{button.disabled=false}
+ if(auth.session?.user?.id!==id||$('driverCredentialsModal').classList.contains('hidden'))return;
+ if(sent){
+  void req('/auth/v1/logout?scope=local',{
+   method:'POST',headers:{Authorization:'Bearer '+session.access_token}
+  }).catch(()=>{});
+ }
+ setSession(null);
+ openAuth();
+ showRecoveryLogin(email,sent?'Abra o link enviado ao seu e-mail para criar sua senha de seis dígitos.':
+  'Não foi possível enviar o link. Toque em Esqueci minha senha para tentar novamente.');
+}
+function showRecoveryLogin(email,message){
+ selectMode('login');
+ $('authEmail').value=email||'';
+ $('authPassword').value='';
+ feedback(message);
+}
+function clearPasswordRecovery(){
+ passwordRecovery=null;
+ const input=$('authNewPassword');
+ input.value='';
+ input.removeAttribute('inputmode');
+ input.removeAttribute('maxlength');
+ $('ts315PasswordHint').textContent='Defina sua nova senha para recuperar o acesso.';
+ $('authReset').classList.add('hidden');
+}
+function showPasswordRecovery(user){
+ const usesPin=Boolean(user.app_metadata?.ts_driver_invitation_id);
+ passwordRecovery={userId:user.id,email:user.email,usesPin};
+ if(usesPin){
+  $('authNewPassword').setAttribute('inputmode','numeric');
+  $('authNewPassword').maxLength=6;
+  $('ts315PasswordHint').textContent='Crie sua senha numérica de seis dígitos.';
+ }
+ $('installModal').classList.add('hidden');
+ renderAuth();
+ $('authReset').classList.remove('hidden');
+}
+$('authSavePassword').onclick=async()=>{
+ const context=passwordRecovery, button=$('authSavePassword');
+ if(button.disabled||!context)return;
+ const pass=$('authNewPassword').value;
+ if(context.usesPin?!/^[0-9]{6}$/.test(pass):pass.length<6){
+  feedback(context.usesPin?'Informe exatamente seis dígitos.':'A nova senha precisa ter pelo menos 6 caracteres.');
+  return;
+ }
+ button.disabled=true;
+ const sameRecovery=()=>passwordRecovery===context&&auth.session?.user?.id===context.userId;
+ try{
+  const session=await current();
+  if(passwordRecovery!==context)return;
+  if(!session||!sameRecovery())throw Error('Link expirado. Solicite outro link de recuperação.');
+  const headers={Authorization:'Bearer '+session.access_token};
+  if(!context.usesPin){
+   await req('/auth/v1/user',{method:'PUT',headers,body:JSON.stringify({password:pass})});
+   if(sameRecovery()){clearPasswordRecovery();renderAuth();feedback('Senha atualizada com sucesso.');}
+   return;
+  }
+  const result=await req('/functions/v1/driver-first-access',{method:'POST',headers,body:JSON.stringify({pin:pass})});
+  if(!sameRecovery())return;
+  if(result.success!==true)throw Error('Não foi possível confirmar a senha.');
+  setSession(null);
+  showRecoveryLogin(context.email,'Senha criada. Entrando…');
+  authBusy=true;
+  $('authSubmit').disabled=true;
+  try{
+   const login=await req('/auth/v1/token?grant_type=password',{
+    method:'POST',body:JSON.stringify({email:context.email,password:pass})
+   });
+   if(auth.session||!$('conta').classList.contains('active'))return;
+   if(!login.access_token||login.user?.id!==context.userId)throw Error('Sessão indisponível.');
+   setSession({...login,expires_at:Math.floor(Date.now()/1000)+login.expires_in});
+   const role=await resolveAccountArea();
+   if(auth.session?.user?.id===context.userId){
+    feedback('');
+    openAccountArea(role);
+   }
+  }catch{
+   if(!auth.session&&$('conta').classList.contains('active'))feedback('Senha criada. Entre com seu e-mail e sua nova senha.');
+  }finally{authBusy=false;$('authSubmit').disabled=false}
+ }catch(e){
+  if(passwordRecovery!==context)return;
+  if(context.usesPin&&(e.status===401||e.code==='proof_required')){
+   setSession(null);
+   showRecoveryLogin(context.email,'Solicite outro link em Esqueci minha senha.');
+  }else feedback(messageError(e));
+ }finally{button.disabled=false}
+};
+async function handleAuthRedirect(){
+ const hash=new URLSearchParams(location.hash.slice(1));
+ const query=new URLSearchParams(location.search);
+ if(hash.get('error_description')){
+  openAuth();feedback(hash.get('error_description'));
+  history.replaceState(null,'',location.pathname+(inviteToken?location.search:''));
+  return false;
+ }
+ const token=hash.get('access_token');
+ if(token){
+  const user=await req('/auth/v1/user',{headers:{Authorization:'Bearer '+token}}).catch(()=>null);
+  const reset=hash.get('type')==='recovery';
+  history.replaceState(null,'',location.pathname+(inviteToken?location.search:''));
+  if(user)setSession({
+   access_token:token,refresh_token:hash.get('refresh_token'),
+   expires_at:Math.floor(Date.now()/1000)+Number(hash.get('expires_in')||3600),user
+  });
+  if(inviteToken&&user&&(!reset||query.get('driver_reentry')==='1'))return false;
+  openAuth();
+  if(reset){
+   if(user)showPasswordRecovery(user);
+   else if(!auth.session)showRecoveryLogin('','Link expirado. Solicite outro link em Esqueci minha senha.');
+   else feedback('Link expirado. Saia da conta e solicite outro link de recuperação.');
+   return true;
+  }
+  feedback(user?'E-mail confirmado. Sua conta está pronta.':'Link expirado. Solicite outro link de recuperação.');
+  return false;
+ }
+ if(query.get('code')){
+  try{
+   const r=await req('/auth/v1/token?grant_type=pkce',{method:'POST',body:JSON.stringify({
+    auth_code:query.get('code'),code_verifier:sessionStorage.getItem('ts-code-verifier')||''
+   })});
+   setSession({...r,expires_at:Math.floor(Date.now()/1000)+r.expires_in});
+   history.replaceState(null,'',location.pathname);
+   openAuth();
+  }catch{}
+ }
+ return false;
+}
 // Diagnóstico temporário: usa a sessão local sem exibir ou registrar credenciais.
 $('routeTestRun').onclick=async()=>{
  const btn=$('routeTestRun'), output=$('routeTestResult');
@@ -238,7 +421,7 @@ $('v292Close').onclick=()=>v292Modal.classList.add('hidden');
 v292Modal.addEventListener('click',e=>{if(e.target===v292Modal)v292Modal.classList.add('hidden')});
 let v292Whatsapp='5521968777045';
 async function v292LoadWhatsapp(){try{const se=await current();if(!se)return;const number=await req('/rest/v1/rpc/get_company_whatsapp',{method:'POST',headers:{Authorization:'Bearer '+se.access_token},body:'{}'});if(number)v292Whatsapp=String(number)}catch(e){console.warn('WhatsApp:',e.message)}}
-let tsEditAttach=null;
+let tsEditAttach=null,tsEditReset=null,tsFinanceReset=null;
 
 // V31.7 — Ações de compartilhamento disponíveis também na área do motorista.
 const tsShareIconMarkup='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V3m0 0L7 8m5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>';
@@ -260,9 +443,61 @@ $('adminBookings').addEventListener('click',e=>{const btn=e.target.closest('[dat
 function v292AddSearch(){const list=$('bookingList');if(!list||list.querySelector('.v292-search'))return;const box=document.createElement('div');box.className='v292-search';box.innerHTML='<input id="v292SearchTerm" type="search" placeholder="Buscar origem, destino, reserva ou motorista" aria-label="Buscar reservas"><button type="button" aria-label="Pesquisar reservas"><svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>';list.prepend(box);const input=box.querySelector('input');box.querySelector('button').onclick=()=>{const term=input.value.trim().toLocaleLowerCase('pt-BR');const cards=[...list.querySelectorAll('.ts-booking-card')];let count=0;for(const c of cards){const match=!term||c.textContent.toLocaleLowerCase('pt-BR').includes(term);c.classList.toggle('hidden',!match);if(match)count++}v292Notify('Pesquisa concluída',count?`${count} reserva(s) encontrada(s).`:'Nenhuma reserva encontrada. Tente outros termos.')};input.addEventListener('keydown',e=>{if(e.key==='Enter')box.querySelector('button').click()})}
 const v292OriginalClientRender=tsClientRender;tsClientRender=function(){v292OriginalClientRender();v292AddSearch()};
 $('adminSearch').parentElement.insertAdjacentHTML('afterend','<button type="button" id="v292AdminSearchBtn" class="v292-open-admin" style="width:auto;margin:0"><span class="res-search-icon">'+interfaceIcon('search')+'</span><span class="res-search-label">Pesquisar</span></button>');$('v292AdminSearchBtn').onclick=()=>{admin.render();const n=$('adminCount').textContent;v292Notify('Pesquisa concluída',n+' reserva(s) encontrada(s).')};
-let companyGeneralSequence=0;
-async function v292Settings(){const seq=++companyGeneralSequence;const form=$('companyGeneralForm'), status=$('v292SettingsStatus'), save=$('v292SaveWhatsapp');save.disabled=true;form.reset();$('v292Settings').classList.add('hidden');try{const se=await current();if(!se)return;const owner=await req('/rest/v1/rpc/is_owner',{method:'POST',headers:{Authorization:'Bearer '+se.access_token},body:'{}'});if(owner!==true||seq!==companyGeneralSequence)return;$('v292Settings').classList.remove('hidden');status.textContent='Carregando…';const data=await req('/rest/v1/rpc/ts_owner_get_general_settings',{method:'POST',headers:{Authorization:'Bearer '+se.access_token},body:'{}'});if(seq!==companyGeneralSequence)return;for(const field of form.querySelectorAll('input'))field.value=data[field.name]||'';status.textContent='';save.disabled=false;}catch(e){if(seq===companyGeneralSequence)status.textContent=messageError(e)}}
-$('companyGeneralForm').onsubmit=async e=>{e.preventDefault();const save=$('v292SaveWhatsapp'),status=$('v292SettingsStatus');if(save.disabled)return;save.disabled=true;try{const se=await current();if(!se)throw Error('Sessão indisponível.');const data=Object.fromEntries(new FormData(e.currentTarget));const result=await req('/rest/v1/rpc/ts_owner_update_general_settings',{method:'POST',headers:{Authorization:'Bearer '+se.access_token},body:JSON.stringify({p_data:data})});v292Whatsapp=result.whatsapp_number;for(const field of $('companyGeneralForm').querySelectorAll('input'))field.value=result[field.name]||'';status.textContent='Configurações salvas com sucesso.';}catch(e){status.textContent=messageError(e)}finally{save.disabled=false}};
+let companyGeneralSequence=0, companyGeneralOwner=null;
+function resetCompanyGeneral(){
+ companyGeneralSequence++;
+ companyGeneralOwner=null;
+ $('companyGeneralForm').reset();
+ $('v292Settings').classList.add('hidden');
+ $('v292SettingsStatus').textContent='';
+ $('v292SaveWhatsapp').disabled=true;
+}
+function populateCompanyGeneral(form,data){
+ if(!data||typeof data!=='object'||Array.isArray(data))throw Error('Configurações indisponíveis.');
+ for(const field of form.querySelectorAll('input'))field.value=data[field.name]??'';
+}
+async function v292Settings(){
+ resetCompanyGeneral();
+ const seq=companyGeneralSequence, uid=auth.session?.user?.id;
+ const form=$('companyGeneralForm'), status=$('v292SettingsStatus'), save=$('v292SaveWhatsapp');
+ const stillCurrent=()=>seq===companyGeneralSequence&&uid===auth.session?.user?.id&&admin.isOwner;
+ if(!uid||!stillCurrent())return;
+ $('v292Settings').classList.remove('hidden');
+ status.textContent='Carregando…';
+ try{
+  const session=await current();
+  if(session?.user?.id!==uid||!stillCurrent())return;
+  const data=await req('/rest/v1/rpc/ts_owner_get_general_settings',{
+   method:'POST',headers:{Authorization:'Bearer '+session.access_token},body:'{}'
+  });
+  if(!stillCurrent())return;
+  populateCompanyGeneral(form,data);
+  companyGeneralOwner=uid;
+  status.textContent='';save.disabled=false;
+ }catch(error){if(stillCurrent())status.textContent=messageError(error)}
+}
+$('companyGeneralForm').onsubmit=async e=>{
+ e.preventDefault();
+ const form=e.currentTarget, save=$('v292SaveWhatsapp'), status=$('v292SettingsStatus');
+ const seq=companyGeneralSequence, uid=companyGeneralOwner;
+ const stillCurrent=()=>seq===companyGeneralSequence&&uid&&uid===auth.session?.user?.id&&admin.isOwner;
+ if(save.disabled||!stillCurrent())return;
+ const data=Object.fromEntries(new FormData(form));
+ save.disabled=true;
+ try{
+  const session=await current();
+  if(!stillCurrent())return;
+  if(session?.user?.id!==uid)throw Error('Sessão indisponível.');
+  const result=await req('/rest/v1/rpc/ts_owner_update_general_settings',{
+   method:'POST',headers:{Authorization:'Bearer '+session.access_token},body:JSON.stringify({p_data:data})
+  });
+  if(!stillCurrent())return;
+  populateCompanyGeneral(form,result);
+  v292Whatsapp=result.whatsapp_number||v292Whatsapp;
+  status.textContent='Configurações salvas com sucesso.';
+ }catch(error){if(stillCurrent())status.textContent=messageError(error)}
+ finally{if(stillCurrent())save.disabled=false}
+};
 const v292OldNavigate=window.tsNavigate;window.tsNavigate=id=>{v292OldNavigate(id);if(id==='administracao')v292Settings();if(id==='contato'){v292LoadWhatsapp().then(()=>{$('contato').innerHTML='<div class="hero"><h1>Atendimento</h1><p class="sub">Fale com a equipe da Transfer Sudeste.</p><button class="primary" id="v292ContactButton">Conversar pelo WhatsApp</button></div>';$('v292ContactButton').onclick=()=>window.open('https://wa.me/'+v292Whatsapp,'_blank','noopener')})}};
 async function loadBookings(){const list=$('bookingList');const s=await current();if(!s){list.innerHTML='<p>Entre na sua conta para consultar suas solicitações.</p><button type="button" class="primary" id="bookLogin">Entrar ou criar conta</button>';$('bookLogin').onclick=()=>openAuth(()=>loadBookings());return}list.innerHTML='<p>Carregando reservas…</p>';try{tsClientRows=await req('/rest/v1/bookings?select=*&client_id=eq.'+encodeURIComponent(s.user.id)+'&deleted_at=is.null&order=pickup_date.desc,created_at.desc&limit=500',{headers:{Authorization:'Bearer '+s.access_token}});await tsLoadDriverLookup(tsClientRows);tsClientRender()}catch(e){list.textContent='Não foi possível consultar as reservas: '+messageError(e)}}
 
@@ -336,7 +571,9 @@ const admin=createAdmin({runtime, $, bookingDate, bookingMoney, bookingStops, cu
  money, req, statusPt, tsDriverMini, tsLoadDriverLookup, bookingDetails});
 
 const inviteToken=new URLSearchParams(location.search).get('driver_invite');
-let driverStep=0,driverInviteValid=false,driverSubmitting=false,driverInvitedEmail="";
+const returningDriver=new URLSearchParams(location.search).get('driver_reentry')==='1';
+let driverStep=0,driverInviteValid=false,driverSubmitting=false,driverInvitedEmail="",driverInvitationId=null;
+let driverSignupRefresh=null;
 const dval=k=>($('d_'+k)?.value||'').trim();
 $('d_vehicle_plate').addEventListener('input',e=>{let raw=e.target.value.toUpperCase().replace(/[^A-Z0-9]/g,'');let result='';for(let i=0;i<raw.length&&result.length<7;i++){const pos=result.length;const letter=[0,1,2,4].includes(pos);if(letter?/^[A-Z]$/.test(raw[i]):/^[0-9]$/.test(raw[i]))result+=raw[i]}e.target.value=result});
 const driverFields=['full_name','date_of_birth','whatsapp','residential_address','vehicle_make','vehicle_model','vehicle_color','vehicle_year','vehicle_model_year','vehicle_plate','pix_key'];
@@ -345,15 +582,101 @@ const driverLabels={full_name:'Nome e sobrenome',date_of_birth:'Data de nascimen
 function driverStepShow(n){driverStep=n;document.querySelectorAll('#motoristaConvite .driver-page').forEach((e,i)=>e.classList.toggle('active',i===n));document.querySelectorAll('#driverProgress i').forEach((e,i)=>e.classList.toggle('on',i<=n));$('driverBack').style.visibility=n?'visible':'hidden';$('driverNext').textContent=n===3?'Enviar para aprovação':'Continuar';driverFeedback('');if(n===3){$('driverReview').innerHTML=driverFields.map(k=>`<div class="summary-line"><strong>${esc(driverLabels[k])}:</strong> ${esc(k==='pix_key'?'••••••'+dval(k).slice(-4):k==='date_of_birth'&&dval(k)?dval(k).split('-').reverse().join('/'):dval(k)||'Não informado')}</div>`).join('')+`<div class="summary-line"><strong>E-mail de acesso:</strong> ${esc(driverInvitedEmail)}</div>`}window.scrollTo({top:0,behavior:'smooth'})}
 function driverValidate(n){if(n===0){if(dval('full_name').split(/\s+/).length<2||!dval('date_of_birth'))return 'Informe nome, sobrenome e data de nascimento.';if(dval('whatsapp').replace(/\D/g,'').length<10)return 'Informe um WhatsApp válido.';}if(n===1){for(const k of ['vehicle_make','vehicle_model','vehicle_color','vehicle_year','vehicle_model_year','vehicle_plate'])if(!dval(k))return 'Preencha todos os dados obrigatórios do veículo.';}if(n===2){if(!dval('pix_key'))return 'Informe a chave PIX.';}if(n===1&&!/^[A-Z]{3}[0-9][A-Z][0-9]{2}$/.test(dval('vehicle_plate')))return 'Placa inválida. Use ABC1D23.';return ''}
 $('driverBack').onclick=()=>{if(driverStep)driverStepShow(driverStep-1);else window.tsNavigate('home')};
-$('driverNext').onclick=async()=>{if(!driverInviteValid||driverSubmitting)return;const err=driverValidate(driverStep);if(err){driverFeedback(err);return}if(driverStep<3){driverStepShow(driverStep+1);return}driverSubmitting=true;$('driverNext').disabled=true;driverFeedback('Enviando cadastro…');try{
- let s=await current();if(s){driverFeedback('Há uma conta conectada neste navegador. Saia dela para criar o cadastro de outro motorista.');$('driverInviteSignOut').classList.remove('hidden');return}const generatedPassword=String(crypto.getRandomValues(new Uint32Array(1))[0]%900000+100000);const signup=await req('/auth/v1/signup',{method:'POST',body:JSON.stringify({email:driverInvitedEmail,password:generatedPassword})});if(!signup.access_token)throw Error('O cadastro não iniciou uma sessão. Verifique se a confirmação de e-mail está desativada no Supabase.');setSession({...signup,expires_at:Math.floor(Date.now()/1000)+signup.expires_in});s=await current();
- const data=Object.fromEntries(driverFields.map(k=>[k,dval(k)]));
- for(const [input,key] of [['d_profile_photo','profile_photo_url'],['d_vehicle_photo','vehicle_photo_url']]){const file=$(input).files?.[0];if(!file)continue;if(file.size>5*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('As fotos devem ser JPG, PNG ou WebP com até 5 MB.');const ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';const path=s.user.id+'/'+key+'-'+crypto.randomUUID()+'.'+ext;const r=await fetch(BASE+'/storage/v1/object/driver-media/'+path,{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+s.access_token,'Content-Type':file.type,'x-upsert':'false'},body:file});if(!r.ok)throw Error('Não foi possível enviar a foto: '+(await r.text()).slice(0,180));data[key]=BASE+'/storage/v1/object/public/driver-media/'+path}
- await req('/rest/v1/rpc/complete_driver_invitation',{method:'POST',headers:{Authorization:'Bearer '+s.access_token},body:JSON.stringify({p_token:inviteToken,p_data:data})});
- driverInviteValid=false;setSession(null);history.replaceState(null,'',location.pathname);$('driverCredentialEmail').textContent=driverInvitedEmail;$('driverCredentialPassword').textContent=generatedPassword;$('driverCredentialsModal').classList.remove('hidden');driverFeedback('Cadastro enviado com sucesso. Guarde suas credenciais.');
- }catch(e){driverFeedback(messageError(e))}finally{driverSubmitting=false;$('driverNext').disabled=false}};
+async function isDriverInvitationSession(session){
+ if(!session?.user?.id||session.user.email?.toLowerCase()!==driverInvitedEmail.toLowerCase())return false;
+ const user=await req('/auth/v1/user',{headers:{Authorization:'Bearer '+session.access_token}});
+ return user?.id===session.user.id&&(user.app_metadata?.ts_driver_invitation_id===driverInvitationId||returningDriver);
+}
+$('driverNext').onclick=async()=>{
+ if(!driverInviteValid||driverSubmitting)return;
+ const err=driverValidate(driverStep);
+ if(err){driverFeedback(err);return;}
+ if(driverStep<3){driverStepShow(driverStep+1);return;}
+ driverSubmitting=true;
+ $('driverNext').disabled=true;
+ driverFeedback('Enviando cadastro…');
+ try{
+  let s=await current();
+  if(s&&!await isDriverInvitationSession(s)){
+   driverFeedback('Há uma conta conectada neste navegador. Saia dela para criar o cadastro de outro motorista.');
+   $('driverInviteSignOut').classList.remove('hidden');
+   return;
+  }
+  if(!s){
+   if(!driverSignupRefresh){
+    const reentry=await req('/rest/v1/rpc/ts_begin_driver_reentry',{
+     method:'POST',body:JSON.stringify({p_token:inviteToken})
+    });
+    if(reentry===true){
+     const redirect=new URL(location.href);
+     redirect.searchParams.set('driver_reentry','1');
+     await sendRecoveryEmail(driverInvitedEmail,redirect.href);
+     driverFeedback('Abra o link enviado ao seu e-mail e conclua o recadastro.');
+     return;
+    }
+    const signup=await req('/auth/v1/signup?redirect_to='+encodeURIComponent(location.origin+location.pathname+location.search),{
+     method:'POST',body:JSON.stringify({email:driverInvitedEmail,password:crypto.randomUUID(),data:{ts_driver_invitation:inviteToken}})
+    });
+    if(!signup.access_token){driverFeedback('Confirme seu e-mail pelo link recebido para concluir o cadastro.');return}
+    if(!signup.refresh_token||!signup.user?.id)throw Error('Não foi possível iniciar a sessão do cadastro.');
+    driverSignupRefresh={token:signup.refresh_token,id:signup.user?.id};
+   }
+   // GoTrue may issue the initial JWT from the original signup payload.
+   const signupId=driverSignupRefresh.id;
+   const verified=await req('/auth/v1/token?grant_type=refresh_token',{
+    method:'POST',body:JSON.stringify({refresh_token:driverSignupRefresh.token})
+   });
+   driverSignupRefresh=null;
+   if(!verified.access_token||!signupId||verified.user?.id!==signupId||auth.session?.user?.id){
+    throw Error('Não foi possível confirmar a sessão do cadastro.');
+   }
+   setSession({...verified,expires_at:Math.floor(Date.now()/1000)+verified.expires_in});
+   s=await current();
+   if(s?.user?.id!==signupId)throw Error('Não foi possível manter a sessão do cadastro.');
+  }
+  const data=Object.fromEntries(driverFields.map(k=>[k,dval(k)]));
+  for(const [input,key] of [['d_profile_photo','profile_photo_url'],['d_vehicle_photo','vehicle_photo_url']]){const file=$(input).files?.[0];if(!file)continue;if(file.size>5*1024*1024||!['image/jpeg','image/png','image/webp'].includes(file.type))throw Error('As fotos devem ser JPG, PNG ou WebP com até 5 MB.');const ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';const path=s.user.id+'/'+key+'-'+crypto.randomUUID()+'.'+ext;const r=await fetch(BASE+'/storage/v1/object/driver-media/'+path,{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+s.access_token,'Content-Type':file.type,'x-upsert':'false'},body:file});if(!r.ok)throw Error('Não foi possível enviar a foto: '+(await r.text()).slice(0,180));data[key]=BASE+'/storage/v1/object/public/driver-media/'+path}
+  await req('/rest/v1/rpc/complete_driver_invitation',{method:'POST',headers:{Authorization:'Bearer '+s.access_token},body:JSON.stringify({p_token:inviteToken,p_data:data})});
+  driverInviteValid=false;
+  const destination=new URL(location.href);
+  destination.searchParams.delete('driver_invite');
+  destination.searchParams.delete('driver_reentry');
+  location.replace(destination);
+ }catch(e){
+  driverFeedback(messageError(e));
+ }finally{
+  driverSubmitting=false;
+  $('driverNext').disabled=false;
+ }
+};
 $('driverInviteSignOut').onclick=async()=>{const s=await current();if(s)await req('/auth/v1/logout',{method:'POST',headers:{Authorization:'Bearer '+s.access_token}}).catch(()=>{});setSession(null);$('driverInviteSignOut').classList.add('hidden');driverFeedback('Sessão anterior encerrada. Agora você pode criar a conta do motorista.');};
-async function driverOpenInvite(){if(!inviteToken)return;window.tsNavigate('motoristaConvite');driverStepShow(0);$('driverNext').disabled=true;try{const result=await req('/rest/v1/rpc/validate_driver_invitation',{method:'POST',body:JSON.stringify({p_token:inviteToken})});if(!result.valid)throw Error(result.message||'Convite inválido');driverInviteValid=true;$('driverNext').disabled=false;const logged=await current();if(logged){$('driverInviteSignOut').classList.remove('hidden');driverFeedback('Você está conectado a outra conta. Para cadastrar um novo motorista, encerre essa sessão pelo botão abaixo.');}$('driverInviteIntro').textContent='Convite válido · Cadastro em quatro etapas';driverInvitedEmail=result.invited_email||'';if(!driverInvitedEmail)throw Error('Este convite antigo não contém e-mail. Solicite um novo convite ao administrador.');}catch(e){driverFeedback(messageError(e));$('driverInviteIntro').textContent='Não foi possível validar este convite.'}}
+async function driverOpenInvite(){
+ if(!inviteToken)return;
+ window.tsNavigate('motoristaConvite');
+ driverStepShow(0);
+ $('driverNext').disabled=true;
+ try{
+  const result=await req('/rest/v1/rpc/validate_driver_invitation',{
+   method:'POST',body:JSON.stringify({p_token:inviteToken})
+  });
+  if(!result.valid)throw Error(result.message||'Convite inválido');
+  driverInvitedEmail=result.invited_email||'';
+  driverInvitationId=result.invitation_id;
+  if(!driverInvitedEmail||!driverInvitationId)throw Error('O convite não contém os dados necessários. Solicite um novo convite.');
+  const logged=await current();
+  if(logged&&!await isDriverInvitationSession(logged)){
+   $('driverInviteSignOut').classList.remove('hidden');
+   driverFeedback('Você está conectado a outra conta. Encerre essa sessão para cadastrar o motorista.');
+  }
+  $('driverInviteIntro').textContent='Convite válido · Cadastro em quatro etapas';
+  driverInviteValid=true;
+  $('driverNext').disabled=false;
+ }catch(e){
+  driverFeedback(messageError(e));
+  $('driverInviteIntro').textContent='Não foi possível validar este convite.';
+ }
+}
+let driverAdminGeneration=0;
 let driverAdminRows=[],driverAdminFilter='pending',driverSelected=null,driverReviewPending=null;
 const driverStatusLabel=s=>({pending:'Pendente de aprovação',approved:'Aprovado',rejected:'Rejeitado',disabled:'Desativado'}[s]||s||'Não informado');
 function driverAdminRender(){
@@ -366,42 +689,139 @@ function driverAdminRender(){
  $('driverAdminApps').innerHTML=rows.length?rows.map(d=>`<details class="driver-application"><summary><span class="driver-avatar">${interfaceIcon('user')}</span><span class="driver-card-name"><strong>${esc(d.full_name||'Motorista')}</strong><small>${esc([d.vehicle_make,d.vehicle_model,d.vehicle_color].filter(Boolean).join(' · ')||'Veículo não informado')}</small></span><span class="driver-chevron">${interfaceIcon('down')}</span><span class="driver-plate">${esc(d.vehicle_plate||'Placa não informada')}</span><span class="driver-state" data-state="${esc(d.approval_status)}">● ${esc(d.approval_status==='pending'?'Em análise':driverStatusLabel(d.approval_status))}</span></summary><div class="driver-expanded"><p>${interfaceIcon('transfer')} ${esc([d.vehicle_make,d.vehicle_model,d.vehicle_color].filter(Boolean).join(' · ')||'Veículo não informado')}</p><p>${interfaceIcon('phone')} ${esc(d.whatsapp||'WhatsApp não informado')}</p>${d.email?`<p>${interfaceIcon('mail')} ${esc(d.email)}</p>`:''}<button type="button" class="back driver-full" data-driver-open="${esc(d.user_id)}">Ver ficha completa</button>${d.approval_status==='pending'?`<div class="driver-card-actions"><button type="button" class="back driver-reject" data-driver-review="${esc(d.user_id)}" data-approve="false">Rejeitar</button><button type="button" class="primary" data-driver-review="${esc(d.user_id)}" data-approve="true">Aprovar</button></div>`:''}</div></details>`).join(''):'<p class="soft-note">Nenhum motorista nesta categoria.</p>';
 
 }
-async function driverAdminLoad(){if(!admin.allowed)return;const target=$('driverAdminApps');target.textContent='Carregando motoristas…';try{const s=await current();driverAdminRows=await req('/rest/v1/rpc/admin_list_driver_applications',{method:'POST',headers:{Authorization:'Bearer '+s.access_token},body:'{}'});driverAdminRender();return true}catch(e){target.textContent='Não foi possível consultar cadastros: '+messageError(e)}}
+function resetDriverAdministration(){
+ ++driverAdminGeneration;
+ driverAdminRows=[];
+ driverSelected=null;
+ driverConfirmClose();
+ $('driverDetailModal').classList.add('hidden');
+ $('driverDetailContent').replaceChildren();
+ $('driverDetailActions').replaceChildren();
+ $('driverAdminApps').replaceChildren();
+ $('driverUpdated').textContent='';
+}
+async function driverAdminLoad(){
+ const generation=++driverAdminGeneration, uid=auth.session?.user?.id;
+ const stillCurrent=()=>uid&&uid===auth.session?.user?.id&&generation===driverAdminGeneration&&admin.allowed;
+ if(!stillCurrent())return false;
+ const target=$('driverAdminApps');
+ target.textContent='Carregando motoristas…';
+ try{
+  const session=await current();
+  if(session?.user?.id!==uid||!stillCurrent())return false;
+  const rows=await req('/rest/v1/rpc/admin_list_driver_applications',{
+   method:'POST',headers:{Authorization:'Bearer '+session.access_token},body:'{}'
+  });
+  if(!stillCurrent())return false;
+  if(!Array.isArray(rows))throw Error('Resposta inválida.');
+  driverAdminRows=rows;
+  driverAdminRender();
+  return true;
+ }catch(error){
+  if(stillCurrent())target.textContent='Não foi possível consultar cadastros: '+messageError(error);
+  return false;
+ }
+}
 function driverField(label,value){return `<div class="driver-detail-field"><b>${esc(label)}</b><span>${esc(value===null||value===undefined||value===''?'Não informado':value)}</span></div>`}
 async function driverOpenDetail(id){
- const d=driverAdminRows.find(x=>x.user_id===id);if(!d)return;driverSelected=id;
+ const d=driverAdminRows.find(x=>x.user_id===id), uid=auth.session?.user?.id;
+ if(!d||!uid||!admin.allowed)return;
+ const selection={id,uid};
+ driverSelected=selection;
+ const visible=()=>driverSelected===selection&&auth.session?.user?.id===uid&&admin.allowed;
  $('driverDetailTitle').textContent='Ficha do motorista';$('driverDetailContent').textContent='Carregando informações…';$('driverDetailActions').innerHTML='';$('driverDetailModal').classList.remove('hidden');
- try{const s=await current();const v=await req('/rest/v1/rpc/admin_get_driver_application',{method:'POST',headers:{Authorization:'Bearer '+s.access_token},body:JSON.stringify({p_user_id:id})});
+ try{
+  const session=await current();
+  if(session?.user?.id!==uid||!visible())return;
+  const options={method:'POST',headers:{Authorization:'Bearer '+session.access_token},body:JSON.stringify({p_user_id:id})};
+  const [v, canRetire]=await Promise.all([
+   req('/rest/v1/rpc/admin_get_driver_application',options),
+   admin.isOwner?req('/rest/v1/rpc/ts_owner_can_retire_driver',options).catch(()=>false):false
+  ]);
+  if(!visible())return;
  const sections=[['Dados pessoais',[['Nome completo',v.full_name],['E-mail',v.email],['Nascimento',v.date_of_birth?new Date(v.date_of_birth+'T12:00:00').toLocaleDateString('pt-BR'):''],['WhatsApp',v.whatsapp],['Endereço residencial',v.residential_address]]],['Veículo',[['Marca',v.vehicle_make],['Modelo',v.vehicle_model],['Cor',v.vehicle_color],['Ano de fabricação',v.vehicle_year],['Ano do modelo',v.vehicle_model_year],['Placa',v.vehicle_plate]]],['Dados bancários',[['Chave PIX',v.pix_key]]],['Dados do cadastro',[['Situação',driverStatusLabel(v.approval_status)],['Cadastro concluído',v.registration_completed?'Sim':'Não']]]];
  $('driverDetailContent').innerHTML=`<div class="driver-profile-summary"><span class="driver-profile-avatar">${v.profile_photo_url&&/^https:\/\//.test(v.profile_photo_url)?`<img src="${esc(v.profile_photo_url)}" alt="Foto do motorista">`:interfaceIcon('user')}</span><div><strong>${esc(v.full_name||d.full_name||'Motorista')}</strong><small>${esc([v.vehicle_make,v.vehicle_model].filter(Boolean).join(' · '))}</small><span class="driver-state" data-state="${esc(v.approval_status)}">● ${esc(driverStatusLabel(v.approval_status))}</span></div></div>`+sections.map(([title,fields],i)=>`<details class="driver-detail-section"><summary>${interfaceIcon(['user','transfer','wallet','clipboard'][i])}<span>${esc(title)}</span>${interfaceIcon('down')}</summary><div class="driver-detail-grid">${fields.map(([k,val])=>driverField(k,val)).join('')}</div></details>`).join('')+`<details class="driver-detail-section"><summary>${interfaceIcon('city-tour')}<span>Fotos do cadastro</span>${interfaceIcon('down')}</summary><div class="driver-detail-media">${[['Foto do motorista',v.profile_photo_url],['Foto do veículo',v.vehicle_photo_url]].map(([label,url])=>`<div><small>${esc(label)}</small>${url&&/^https:\/\//.test(url)?`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer"><img src="${esc(url)}" alt="${esc(label)}" loading="lazy"></a>`:'<p class="soft-note">Não enviada</p>'}</div>`).join('')}</div></details>`;
- $('driverDetailActions').innerHTML=v.approval_status==='pending'?`<div class="driver-detail-actions"><button type="button" class="back" data-driver-review="${esc(id)}" data-approve="false">Rejeitar</button><button type="button" class="primary" data-driver-review="${esc(id)}" data-approve="true">Aprovar cadastro</button></div>`:'';
- }catch(e){$('driverDetailContent').textContent='Não foi possível carregar a ficha: '+messageError(e)}
+ const review=v.approval_status==='pending'?`<button type="button" class="back" data-driver-review="${esc(id)}" data-approve="false">Rejeitar</button><button type="button" class="primary" data-driver-review="${esc(id)}" data-approve="true">Aprovar cadastro</button>`:'';
+ const retire=canRetire===true&&admin.isOwner?`<button type="button" class="back" data-driver-retire="${esc(id)}">Excluir motorista</button>`:'';
+ if(review||retire)$('driverDetailActions').innerHTML=`<div class="driver-detail-actions">${review}${retire}</div>`;
+ }catch(e){if(visible())$('driverDetailContent').textContent='Não foi possível carregar a ficha: '+messageError(e)}
 }
-function driverConfirmClose(){$('driverConfirmModal').classList.add('hidden');driverReviewPending=null;$('driverConfirmFeedback').textContent=''}
-function driverConfirmOpen(id,approve){const d=driverAdminRows.find(x=>x.user_id===id);if(!d)return;driverReviewPending={id,approve};$('driverConfirmTitle').textContent=approve?'Aprovar motorista':'Rejeitar cadastro';$('driverConfirmMessage').textContent=(approve?'Confirmar a aprovação de ':'Confirmar a rejeição do cadastro de ')+(d.full_name||'este motorista')+'?';$('driverConfirmAccept').textContent=approve?'Sim, aprovar':'Sim, rejeitar';$('driverConfirmFeedback').textContent='';$('driverConfirmModal').classList.remove('hidden')}
-$('driverDetailClose').onclick=()=>{$('driverDetailModal').classList.add('hidden')};
+function driverConfirmClose(){
+ $('driverConfirmModal').classList.add('hidden');
+ driverReviewPending=null;
+ $('driverConfirmFeedback').textContent='';
+ $('driverConfirmAccept').disabled=false;
+}
+function driverConfirmOpen(id,decision){
+ const d=driverAdminRows.find(x=>x.user_id===id), uid=auth.session?.user?.id;
+ if(!d||!uid||!admin.allowed||(decision==='retire'&&!admin.isOwner))return;
+ driverReviewPending={id,decision,uid};
+ const [title,text,label]=decision==='retire'?['Excluir motorista','Confirmar a exclusão de ','Sim, excluir']:
+  decision?['Aprovar motorista','Confirmar a aprovação de ','Sim, aprovar']:
+   ['Rejeitar cadastro','Confirmar a rejeição do cadastro de ','Sim, rejeitar'];
+ $('driverConfirmTitle').textContent=title;
+ $('driverConfirmMessage').textContent=text+(d.full_name||'este motorista')+'?'+
+  (decision==='retire'?' O histórico será preservado.':'');
+ $('driverConfirmAccept').textContent=label;
+ $('driverConfirmFeedback').textContent='';
+ $('driverConfirmModal').classList.remove('hidden');
+}
+$('driverDetailClose').onclick=()=>{driverSelected=null;$('driverDetailModal').classList.add('hidden')};
 $('driverConfirmCancel').onclick=driverConfirmClose;
-$('driverConfirmAccept').onclick=async()=>{if(!driverReviewPending)return;const {id,approve}=driverReviewPending,b=$('driverConfirmAccept');b.disabled=true;try{const s=await current();await req('/rest/v1/rpc/admin_review_driver_application',{method:'POST',headers:{Authorization:'Bearer '+s.access_token},body:JSON.stringify({p_user_id:id,p_approve:approve})});driverConfirmClose();$('driverDetailModal').classList.add('hidden');await driverAdminLoad();await admin.refresh()}catch(e){$('driverConfirmFeedback').textContent=messageError(e)}finally{b.disabled=false}};
+$('driverConfirmAccept').onclick=async()=>{
+ const selection=driverReviewPending, button=$('driverConfirmAccept');
+ if(!selection||button.disabled)return;
+ const {id,decision,uid}=selection, retiring=decision==='retire';
+ const stillCurrent=()=>driverReviewPending===selection&&auth.session?.user?.id===uid&&admin.allowed&&(!retiring||admin.isOwner);
+ if(!stillCurrent())return;
+ button.disabled=true;
+ try{
+  const session=await current();
+  if(!stillCurrent())return;
+  if(session?.user?.id!==uid)throw Error('Sessão indisponível.');
+  const result=await req('/rest/v1/rpc/'+(retiring?'ts_owner_retire_driver':'admin_review_driver_application'),{
+   method:'POST',headers:{Authorization:'Bearer '+session.access_token},
+   body:JSON.stringify(retiring?{p_user_id:id}:{p_user_id:id,p_approve:decision})
+  });
+  if(!stillCurrent())return;
+  if(retiring&&result!==true)throw Error('O servidor não confirmou a exclusão.');
+  driverConfirmClose();
+  $('driverDetailClose').click();
+  await driverAdminLoad();
+  if(auth.session?.user?.id===uid&&admin.allowed)await admin.refresh();
+ }catch(error){if(stillCurrent())$('driverConfirmFeedback').textContent=messageError(error)}
+ finally{if(stillCurrent())button.disabled=false}
+};
 document.querySelectorAll('[data-driver-filter]').forEach(b=>b.onclick=()=>{driverAdminFilter=b.dataset.driverFilter;driverAdminRender()});
 $('driverAdminRefresh').onclick=async()=>{const b=$('driverAdminRefresh'),status=$('driverUpdated');b.disabled=true;status.textContent='Atualizando…';try{const ok=await driverAdminLoad();status.textContent=ok?'Atualizado – '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit',timeZone:'America/Sao_Paulo'}):'Não foi possível atualizar';}catch(e){status.textContent='Não foi possível atualizar';}finally{b.disabled=false}};
 $('driverInviteToggle').onclick=()=>{const panel=$('driverAdminInvite'),open=panel.hidden;panel.hidden=!open;$('driverInviteToggle').setAttribute('aria-expanded',String(open));};
 $('driverAdminCreate').onclick=async()=>{const target=$('driverAdminInviteResult'), create=$('driverAdminCreate'), email=$('driverAdminPhone').value.trim();if(create.disabled)return;target.textContent='Gerando convite…';create.disabled=true;try{if(!/^\S+@\S+\.\S+$/.test(email))throw Error('Informe um e-mail válido.');const s=await current();const data=await req('/rest/v1/rpc/admin_create_driver_invitation',{method:'POST',headers:{Authorization:'Bearer '+s.access_token},body:JSON.stringify({p_whatsapp:email})});if(!data.registration_url)throw Error('O convite não retornou um link.');const invitation=`TRANSFER SUDESTE\n\nVocê foi convidado a integrar nossa equipe de motoristas parceiros!\n\nAcesse o link abaixo para realizar seu cadastro.\n\n${data.registration_url}\n\nO convite é válido por 24 horas.\n\nSeja bem-vindo!\n\nTransfer Sudeste\nTransporte Exclusivo`;target.innerHTML='<div class="driver-invite-success">Convite gerado com sucesso!</div><div class="driver-invite-actions"><button type="button" class="back" id="driverCopyInvite">Copiar convite</button><button type="button" class="back" id="driverShareInvite">Compartilhar</button></div><div id="driverInviteShareStatus" role="status"></div>';const status=$('driverInviteShareStatus');const copy=async()=>{try{await navigator.clipboard.writeText(invitation);status.textContent='Convite copiado!'}catch{status.textContent='Selecione e copie a mensagem abaixo.';let field=target.querySelector('textarea');if(!field){field=document.createElement('textarea');field.readOnly=true;field.value=invitation;field.setAttribute('aria-label','Mensagem do convite');target.append(field)}field.focus();field.select()}};const share=async()=>{if(!navigator.share){status.textContent='Compartilhamento indisponível neste navegador. Use Copiar convite.';return}try{await navigator.share({text:invitation});status.textContent='Convite compartilhado.'}catch(e){status.textContent=e.name==='AbortError'?'Compartilhamento cancelado. Você pode compartilhar novamente.':'Toque em Compartilhar para abrir o menu do telefone.'}};$('driverCopyInvite').onclick=copy;$('driverShareInvite').onclick=share;await share()}catch(e){target.textContent=messageError(e)}finally{create.disabled=false}};
 $('driverAdminApps').onclick=e=>{const review=e.target.closest('[data-driver-review]');if(review){driverConfirmOpen(review.dataset.driverReview,review.dataset.approve==='true');return}const open=e.target.closest('[data-driver-open]');if(open)driverOpenDetail(open.dataset.driverOpen)};
-$('driverDetailActions').onclick=e=>{const b=e.target.closest('[data-driver-review]');if(b)driverConfirmOpen(b.dataset.driverReview,b.dataset.approve==='true')};
+$('driverDetailActions').onclick=e=>{
+ const retire=e.target.closest('[data-driver-retire]');
+ if(retire){driverConfirmOpen(retire.dataset.driverRetire,'retire');return}
+ const review=e.target.closest('[data-driver-review]');
+ if(review)driverConfirmOpen(review.dataset.driverReview,review.dataset.approve==='true');
+};
 const oldAdminNav=window.tsNavigate;window.tsNavigate=id=>{oldAdminNav(id);if(id==='administracao')driverAdminLoad()};
 // V26: credenciais, troca inicial de senha e área exclusiva.
-const driver=createDriver({runtime, $, bookingDate, current, esc, messageError, openAuth, req, selectMode});
+const driver=createDriver({runtime, $, bookingDate, current, esc, messageError, req, beginDriverFirstAccess});
 
 const ts315=createClient({runtime, $, BASE, KEY, bookingDate, bookingMoney, bookingStops, current, esc,
  inviteToken, messageError, money, openAccountArea, openAuth, req, statusPt});
 let dispatchOffers=null;
 try { dispatchOffers=offerFactory?.({runtime,$,bookingDate,bookingMoney,esc,messageError,notify:v292Notify,rpc:ts315.rpc})||null; } catch(error) { console.error('Fila virtual',error); }
-installLiveOffers({current,req,isOwner:()=>admin.isOwner,openBooking:async id=>{operations.clearReservationResults();window.tsNavigate("admGeralReservas");if(document.documentElement.dataset.admGeralLayout==="reservas")await admin.focusBooking(id);}});
+async function focusOwnerReservation(id){
+ if(!await admGeral.openReservations())return false;
+ operations.clearReservationResults();
+ return admin.focusBooking(id);
+}
+installLiveOffers({current,req,isOwner:()=>admin.isOwner,openBooking:focusOwnerReservation});
 const selectManagementTab=initManagementTabs(tab=>admGeral.openManagementTab(tab));
 const operations=installOwnerOperations({
  current, request:req, isOwner:()=>admin.isOwner, statusLabel:statusPt,
  showReservationDrill:(ids,host,signal)=>admin.showDrill(ids,host,signal), clearReservationDrill:()=>admin.clearDrill(),
- async focusBooking(id){operations.clearReservationResults();window.tsNavigate("admGeralReservas");await admin.focusBooking(id);},
+ focusBooking:focusOwnerReservation,
  async startBookingDetail(id, signal){
   if(!admin.isOwner||!isBookingId(id))throw Error('Reserva indisponível.');
   const session=await current();
@@ -415,7 +835,7 @@ const operations=installOwnerOperations({
  }
 });
 let ownerDispatch;
-try { ownerDispatch=dispatchModule?.installOwnerDispatch({isOwner:()=>admin.isOwner,confirmDispatch:async payload=>{const session=await current();if(!session||!admin.isOwner)throw Error("Sessão indisponível");const result=await req("/rest/v1/rpc/ts_owner_confirm_dispatch",{method:"POST",headers:{Authorization:"Bearer "+session.access_token},body:JSON.stringify(payload)});operations.refreshSoon();return result;},loadAssignmentDrivers:async()=>{const session=await current();if(!session||!admin.isOwner)throw Error('Sessão indisponível.');const headers={Authorization:'Bearer '+session.access_token};const drivers=await req('/rest/v1/rpc/admin_list_drivers',{method:'POST',headers,body:'{}'});if(!admin.isOwner||auth.session?.user?.id!==session.user.id)throw Error('Sessão indisponível.');return drivers.map(d=>({...d,approval_status:'approved',active:true}));},loadCommission:async()=>{const session=await current();if(!session||!admin.isOwner)throw Error("Sessão indisponível.");const settings=await ts315.rpc("ts_get_company_settings");if(!admin.isOwner||auth.session?.user?.id!==session.user.id)throw Error("Sessão indisponível.");return (Array.isArray(settings)?settings[0]:settings)?.commission_percentage;},searchClients:async(path,signal)=>{
+try { ownerDispatch=dispatchModule?.installOwnerDispatch({isOwner:()=>admin.isOwner,loadCategories:()=>ownerParameterRpc('ts_owner_categories'),confirmDispatch:async payload=>{const session=await current();if(!session||!admin.isOwner)throw Error("Sessão indisponível");const result=await req("/rest/v1/rpc/ts_owner_confirm_dispatch",{method:"POST",headers:{Authorization:"Bearer "+session.access_token},body:JSON.stringify(payload)});operations.refreshSoon();return result;},loadAssignmentDrivers:loadOwnerDispatchDrivers,loadPaymentMethods:()=>ownerParameterRpc('ts_payment_methods'),loadCommission:async()=>{const session=await current();if(!session||!admin.isOwner)throw Error("Sessão indisponível.");const settings=await ts315.rpc("ts_get_company_settings");if(!admin.isOwner||auth.session?.user?.id!==session.user.id)throw Error("Sessão indisponível.");return (Array.isArray(settings)?settings[0]:settings)?.commission_percentage;},searchClients:async(path,signal)=>{
  const session=await current();if(!session||!admin.isOwner||signal.aborted)throw Error('Sessão indisponível.');
  const headers={Authorization:'Bearer '+session.access_token};
  const filter=new URL(path,location.origin).searchParams.get('full_name');
@@ -429,53 +849,345 @@ if(!ownerDispatch){
 function parameterScrollTop(){document.activeElement?.blur();window.scrollTo({top:0,behavior:"instant"});requestAnimationFrame(()=>window.scrollTo({top:0,behavior:"instant"}));}
 let categoryRows=[], categoryEditing=null, categoryGeneration=0;
 const categoryForm=$('categoryForm');
-async function categoryRpc(name,params={}){const se=await current();if(!se||!admin.isOwner)throw Error('Sessão indisponível.');return req('/rest/v1/rpc/'+name,{method:'POST',headers:{Authorization:'Bearer '+se.access_token},body:JSON.stringify(params)});}
-async function loadCategories(){const seq=++categoryGeneration;categoryForm.classList.add('hidden');$('categoryList').classList.remove('hidden');$('categoryList').replaceChildren();$('categoryStatus').textContent='Carregando…';try{const rows=await categoryRpc('ts_owner_categories');if(seq!==categoryGeneration||!admin.isOwner)return;categoryRows=rows;for(const c of rows){const b=document.createElement('button');b.type='button';b.className='adm-geral-row adm-param-row';const text=document.createElement('span'), title=document.createElement('strong'), sub=document.createElement('small'), state=document.createElement('small');title.textContent=c.name;sub.textContent=c.passengers+' passageiros · '+(c.luggage||'Sem limite de')+' bagagens';state.className='category-state '+c.status;state.textContent=({active:'Ativa',paused:'Pausada',blocked:'Bloqueada'})[c.status];text.append(title,sub,state);b.append(text);b.onclick=()=>editCategory(c);$('categoryList').append(b);}$('categoryStatus').textContent='';}catch(e){if(seq===categoryGeneration&&admin.isOwner){$('categoryStatus').textContent='Prévia visual: integração com o banco pendente.';for(const name of previewServices){const b=document.createElement('button');b.type='button';b.className='adm-geral-row adm-param-row';b.textContent=name;b.onclick=()=>{categoryEditing=null;categoryForm.reset();categoryForm.elements.name.value=name;categoryForm.elements.eligibility.value='all';$('categoryDrivers').replaceChildren();categoryForm.elements.eligibility.onchange();categoryForm.classList.remove('hidden');$('categoryList').classList.add('hidden');categoryForm.querySelector('[type=submit]').disabled=true;parameterScrollTop();};$('categoryList').append(b);}}}}
-async function editCategory(c){categoryEditing=c;categoryForm.reset();for(const k of ['name','description','position','status','passengers','luggage','eligibility'])categoryForm.elements[k].value=c[k];categoryForm.elements.eligibility.onchange();categoryForm.classList.remove('hidden');$('categoryList').classList.add('hidden');parameterScrollTop();$('categoryDrivers').replaceChildren();const save=categoryForm.querySelector('[type=submit]');save.disabled=true;try{const drivers=await categoryRpc('admin_list_drivers');if(categoryEditing!==c)return;for(const d of drivers){const l=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.value=d.driver_id;i.checked=(c.driver_ids||[]).includes(d.driver_id);l.append(i,document.createTextNode(d.full_name||'Motorista'));$('categoryDrivers').append(l);}save.disabled=false;}catch(e){$('categoryStatus').textContent=messageError(e);}}
+async function ownerParameterRpc(name,params={}){
+ const uid=auth.session?.user?.id, session=await current();
+ if(!uid||session?.user?.id!==uid||!admin.isOwner||auth.session?.user?.id!==uid)throw Error('Sessão indisponível.');
+ const data=await req('/rest/v1/rpc/'+name,{method:'POST',headers:{Authorization:'Bearer '+session.access_token},body:JSON.stringify(params)});
+ if(auth.session?.user?.id!==uid||!admin.isOwner)throw Error('Sessão indisponível.');
+ return data;
+}
+async function loadOwnerDispatchDrivers(){
+ const [drivers,categories]=await Promise.all([
+  ownerParameterRpc('admin_list_drivers'),ownerParameterRpc('ts_owner_categories')
+ ]);
+ const transfer=categories.find(category=>category.code==='transfer');
+ if(!transfer||!['active','paused'].includes(transfer.status))throw Error('Categoria indisponível para despacho.');
+ const selected=transfer.eligibility==='selected'?new Set(transfer.driver_ids):null;
+ return drivers.filter(driver=>!selected||selected.has(driver.driver_id))
+  .map(driver=>({...driver,approval_status:'approved',active:true}));
+}
+async function loadCategories(){const seq=++categoryGeneration;categoryForm.classList.add('hidden');$('categoryList').classList.remove('hidden');$('categoryList').replaceChildren();$('categoryStatus').textContent='Carregando…';try{const rows=await ownerParameterRpc('ts_owner_categories');if(seq!==categoryGeneration||!admin.isOwner)return;categoryRows=rows;for(const c of rows){const b=document.createElement('button');b.type='button';b.className='adm-geral-row adm-param-row';const text=document.createElement('span'), title=document.createElement('strong'), sub=document.createElement('small'), state=document.createElement('small');title.textContent=c.name;sub.textContent=c.passengers+' passageiros · '+(c.luggage||'Sem limite de')+' bagagens';state.className='category-state '+c.status;state.textContent=({active:'Ativa',paused:'Pausada',blocked:'Bloqueada'})[c.status];text.append(title,sub,state);b.append(text);b.onclick=()=>editCategory(c);$('categoryList').append(b);}$('categoryStatus').textContent='';}catch(e){if(seq===categoryGeneration&&admin.isOwner){$('categoryStatus').textContent='Prévia visual: integração com o banco pendente.';for(const name of previewServices){const b=document.createElement('button');b.type='button';b.className='adm-geral-row adm-param-row';b.textContent=name;b.onclick=()=>{categoryEditing=null;categoryForm.reset();categoryForm.elements.name.value=name;categoryForm.elements.eligibility.value='all';$('categoryDrivers').replaceChildren();categoryForm.elements.eligibility.onchange();categoryForm.classList.remove('hidden');$('categoryList').classList.add('hidden');categoryForm.querySelector('[type=submit]').disabled=true;parameterScrollTop();};$('categoryList').append(b);}}}}
+async function editCategory(c){categoryEditing=c;categoryForm.reset();categoryForm.elements.status.querySelector('[value=active]').disabled=c.code!=='transfer';for(const k of ['name','description','position','status','passengers','luggage','eligibility'])categoryForm.elements[k].value=c[k];categoryForm.elements.eligibility.onchange();categoryForm.classList.remove('hidden');$('categoryList').classList.add('hidden');parameterScrollTop();$('categoryDrivers').replaceChildren();const save=categoryForm.querySelector('[type=submit]');save.disabled=true;try{const drivers=await ownerParameterRpc('admin_list_drivers');if(categoryEditing!==c)return;for(const d of drivers){const l=document.createElement('label'),i=document.createElement('input');i.type='checkbox';i.value=d.driver_id;i.checked=(c.driver_ids||[]).includes(d.driver_id);l.append(i,document.createTextNode(d.full_name||'Motorista'));$('categoryDrivers').append(l);}save.disabled=false;}catch(e){$('categoryStatus').textContent=messageError(e);}}
 categoryForm.elements.eligibility.onchange=()=>{$('categoryDrivers').hidden=categoryForm.elements.eligibility.value!=='selected';};
 $('categoryCancel').onclick=()=>{categoryEditing=null;categoryForm.classList.add('hidden');$('categoryList').classList.remove('hidden');parameterScrollTop();};
 $('categoryBack').onclick=()=>{if(!categoryForm.classList.contains('hidden'))$('categoryCancel').click();else window.tsNavigate('admGeralParametros');};
-categoryForm.onsubmit=async e=>{e.preventDefault();if(!categoryEditing)return;const save=categoryForm.querySelector('[type=submit]');save.disabled=true;try{const d=Object.fromEntries(new FormData(categoryForm));for(const k of ['position','passengers','luggage'])d[k]=Number(d[k]);d.driver_ids=[...$('categoryDrivers').querySelectorAll('input:checked')].map(i=>i.value);await categoryRpc('ts_owner_save_category',{p_code:categoryEditing.code,p_data:d});$('categoryCancel').click();await loadCategories();$('categoryStatus').textContent='Categoria salva.';}catch(e){$('categoryStatus').textContent=messageError(e);}finally{save.disabled=false;}};
-// Isolated visual draft: never used by the operational quote engine.
-const tariffDrafts=new Map();
-const tariffForm=$('tariffForm');
-let tariffSelected=null;
+categoryForm.onsubmit=async e=>{
+ e.preventDefault();
+ const editing=categoryEditing, save=categoryForm.querySelector('[type=submit]');
+ if(!editing||save.disabled||!admin.isOwner)return;
+ const sameEditor=()=>categoryEditing===editing&&admin.isOwner;
+ const data=Object.fromEntries(new FormData(categoryForm));
+ for(const key of ['position','passengers','luggage'])data[key]=Number(data[key]);
+ data.driver_ids=[...$('categoryDrivers').querySelectorAll('input:checked')].map(input=>input.value);
+ save.disabled=true;
+ try{
+  const result=await ownerParameterRpc('ts_owner_save_category',{p_code:editing.code,p_data:data});
+  if(!sameEditor())return;
+  if(result?.code!==editing.code)throw Error('A gravação da categoria não foi confirmada.');
+  $('categoryCancel').click();
+  await loadCategories();
+ }catch(error){if(sameEditor())$('categoryStatus').textContent=messageError(error)}
+ finally{if(sameEditor())save.disabled=false}
+};
+const tariffForm=$('tariffForm'), feeForm=$('feeForm');
 const previewServices=['Transfer','City Tour','Motorista à disposição','Casamento'];
-function closeTariff(){tariffSelected=null;tariffForm.classList.add('hidden');$('tariffList').classList.remove('hidden');$('tariffStatus').textContent='';}
-function loadTariffs(){closeTariff();$('tariffList').replaceChildren();for(const name of previewServices){const b=document.createElement('button');b.type='button';b.className='adm-geral-row adm-param-row';const t=document.createElement('span'),a=document.createElement('strong'),d=document.createElement('small');a.textContent=name;d.textContent=name==='Transfer'?'Tarifas básicas e adicionais':'Categoria em desenvolvimento';t.append(a,d);b.append(t);b.onclick=()=>{if(!admin.isOwner)return;tariffSelected=name;tariffForm.reset();$('tariffTitle').textContent=name;for(const [k,v] of Object.entries(tariffDrafts.get(name)||{}))tariffForm.elements[k].value=v;$('tariffList').classList.add('hidden');tariffForm.classList.remove('hidden');parameterScrollTop();};$('tariffList').append(b);}}
+const tariffFields=['minimum','km','stop','surcharge','threshold'];
+let tariffSelected=null, feeSelected=null;
+
+function closeTariff(){
+ tariffSelected=null;
+ tariffForm.classList.add('hidden');
+ $('tariffList').classList.remove('hidden');
+ $('tariffStatus').textContent='';
+}
+function openTariff(name){
+ if(!admin.isOwner)return;
+ const selected=tariffSelected={name,uid:auth.session?.user?.id};
+ const save=tariffForm.querySelector('[type=submit]'), status=$('tariffStatus');
+ tariffForm.reset();
+ $('tariffTitle').textContent=name;
+ $('tariffList').classList.add('hidden');
+ tariffForm.classList.remove('hidden');
+ tariffForm.querySelectorAll('input').forEach(field=>{field.disabled=true;});
+ save.disabled=true;
+ save.textContent='Salvar';
+ parameterScrollTop();
+ if(name!=='Transfer'){status.textContent='Categoria em desenvolvimento.';return}
+ status.textContent='Carregando…';
+ void (async()=>{
+  try{
+   const values=await ownerParameterRpc('ts_owner_transfer_pricing');
+   if(tariffSelected!==selected||auth.session?.user?.id!==selected.uid)return;
+   for(const key of tariffFields){
+    tariffForm.elements[key].value=values[key]??'';
+    tariffForm.elements[key].disabled=false;
+    tariffForm.elements[key].required=true;
+   }
+   if(values.intracity_limit!=null&&values.intracity_limit===values.intercity_limit){
+    tariffForm.elements.limit.value=values.intracity_limit;
+   }
+   status.textContent='Limites vigentes em km — '+values.intracity_limit+' dentro do município e '+values.intercity_limit+' entre municípios.';
+   save.disabled=false;
+  }catch(error){if(tariffSelected===selected)status.textContent=messageError(error)}
+ })();
+}
+function loadTariffs(){
+ closeTariff();
+ const list=$('tariffList');
+ list.replaceChildren();
+ for(const name of previewServices){
+  const button=document.createElement('button');
+  button.type='button';button.className='adm-geral-row adm-param-row';
+  const text=document.createElement('span'),title=document.createElement('strong'),detail=document.createElement('small');
+  title.textContent=name;
+  detail.textContent=name==='Transfer'?'Tarifas básicas e adicionais':'Categoria em desenvolvimento';
+  text.append(title,detail);button.append(text);button.onclick=()=>openTariff(name);list.append(button);
+ }
+}
 $('tariffCancel').onclick=()=>{closeTariff();parameterScrollTop();};
 $('tariffBack').onclick=()=>{if(tariffSelected){closeTariff();parameterScrollTop();}else window.tsNavigate('admGeralParametros');};
-tariffForm.onsubmit=e=>{e.preventDefault();if(!admin.isOwner||!tariffSelected)return;tariffDrafts.set(tariffSelected,Object.fromEntries(new FormData(tariffForm)));$('tariffStatus').textContent='Prévia salva nesta sessão. Nenhuma tarifa vigente foi alterada.';};
-// Fee preview is isolated from operational financial settings.
-const feeForm=$('feeForm'), feeDrafts=new Map();
-let feeSelected=null;
+tariffForm.onsubmit=async event=>{
+ event.preventDefault();
+ const selected=tariffSelected, save=tariffForm.querySelector('[type=submit]');
+ if(selected?.name!=='Transfer'||save.disabled||!tariffForm.reportValidity())return;
+ const active=()=>tariffSelected===selected&&auth.session?.user?.id===selected.uid&&admin.isOwner;
+ const data=Object.fromEntries(tariffFields.map(key=>[key,tariffForm.elements[key].valueAsNumber]));
+ if(!active()||!Object.values(data).every(Number.isFinite))return;
+ save.disabled=true;
+ try{
+  const result=await ownerParameterRpc('ts_owner_transfer_pricing',{p_changes:data});
+  if(active()){
+   for(const key of tariffFields)tariffForm.elements[key].value=result[key];
+   $('tariffStatus').textContent='Tarifas salvas.';
+  }
+ }catch(error){if(active())$('tariffStatus').textContent=messageError(error)}
+ finally{if(active())save.disabled=false}
+};
 function closeFee(){feeSelected=null;feeForm.classList.add('hidden');$('feeList').classList.remove('hidden');$('feeStatus').textContent='';}
 function feeSimulation(){const r=feeForm.elements.rate.valueAsNumber,v=feeForm.elements.example.valueAsNumber;const valid=Number.isFinite(r)&&r>=0&&r<=100&&Number.isFinite(v)&&v>=0;const cents=valid?Math.round(v*100):0,company=Math.round(cents*r/100);const fmt=n=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(n/100);$('feeCompany').textContent=valid?fmt(company):'—';$('feeDriver').textContent=valid?fmt(cents-company):'—';$('feeBar').style.width=valid?r+'%':'0%';}
-function editFee(key){if(!admin.isOwner)return;feeSelected=key;feeForm.reset();const terms=key==='terms';$('feeTitle').textContent=terms?'Prazos e avisos':key;$('feeRateFields').hidden=terms;$('feeTermFields').hidden=!terms;for(const k of ['rate','example'])feeForm.elements[k].disabled=terms;for(const k of ['deadline','warning'])feeForm.elements[k].disabled=!terms;for(const [k,v] of Object.entries(feeDrafts.get(key)||{}))feeForm.elements[k].value=v;$('feeStatus').textContent='';$('feeList').classList.add('hidden');feeForm.classList.remove('hidden');feeSimulation();parameterScrollTop();}
-function loadFees(){closeFee();$('feeCategories').replaceChildren();for(const name of previewServices){const b=document.createElement('button');b.type='button';b.className='adm-geral-row adm-param-row fee-row';const t=document.createElement('span'),a=document.createElement('strong'),d=document.createElement('small'),arrow=document.createElement('span');a.textContent=name;const draft=feeDrafts.get(name);d.textContent=draft?.rate!==undefined&&draft.rate!==''?draft.rate+'% · Prévia':'Configurar percentual';arrow.textContent='›';arrow.setAttribute('aria-hidden','true');t.append(a,d);b.append(t,arrow);b.onclick=()=>editFee(name);$('feeCategories').append(b);}}
+async function editFee(key){
+ if(!admin.isOwner)return;
+ const selected=feeSelected={key,uid:auth.session?.user?.id};
+ const save=feeForm.querySelector('[type=submit]'),status=$('feeStatus');
+ const terms=key==='terms', fields=terms?['deadline','warning']:['rate','example'];
+ feeForm.reset();
+ $('feeTitle').textContent=terms?'Prazos e avisos':key;
+ $('feeRateFields').hidden=terms;$('feeTermFields').hidden=!terms;
+ feeForm.querySelectorAll('input').forEach(field=>{field.disabled=true;});
+ feeForm.elements.deadline.min=1;
+ save.disabled=true;save.textContent='Salvar';
+ $('feeList').classList.add('hidden');feeForm.classList.remove('hidden');
+ feeSimulation();parameterScrollTop();
+ if(!terms&&key!=='Transfer'){status.textContent='Categoria em desenvolvimento.';return}
+ status.textContent='Carregando…';
+ try{
+  const values=await ownerParameterRpc('ts_owner_commission_policy');
+  if(feeSelected!==selected||auth.session?.user?.id!==selected.uid)return;
+  for(const field of fields){
+   const input=feeForm.elements[field];
+   if(field!=='example'){input.value=values[field];input.required=true;}
+   input.disabled=false;
+  }
+  feeSimulation();status.textContent='';save.disabled=false;
+ }catch(error){if(feeSelected===selected)status.textContent=messageError(error)}
+}
+function loadFees(){
+ closeFee();
+ const list=$('feeCategories');
+ list.replaceChildren();
+ for(const name of previewServices){
+  const button=document.createElement('button');
+  button.type='button';button.className='adm-geral-row adm-param-row fee-row';
+  const text=document.createElement('span'),title=document.createElement('strong'),detail=document.createElement('small'),arrow=document.createElement('span');
+  title.textContent=name;detail.textContent=name==='Transfer'?'Configurar percentual':'Categoria em desenvolvimento';
+  arrow.textContent='›';arrow.setAttribute('aria-hidden','true');
+  text.append(title,detail);button.append(text,arrow);button.onclick=()=>editFee(name);list.append(button);
+ }
+}
 $('feeTerms').onclick=()=>editFee('terms');$('feeCancel').onclick=()=>{loadFees();parameterScrollTop();};$('feeBack').onclick=()=>{if(feeSelected){loadFees();parameterScrollTop();}else window.tsNavigate('admGeralParametros');};feeForm.oninput=feeSimulation;
-feeForm.onsubmit=e=>{e.preventDefault();if(!admin.isOwner||!feeSelected)return;const d=Object.fromEntries(new FormData(feeForm));if(feeSelected==='terms'&&d.deadline!==''&&d.warning!==''&&Number(d.warning)>Number(d.deadline)){$('feeStatus').textContent='O aviso não pode superar o prazo de repasse.';return;}feeDrafts.set(feeSelected,d);$('feeStatus').textContent='Prévia salva nesta sessão. Nenhuma regra vigente foi alterada.';};
-// Booking rules preview: read current settings, never write operational rules.
+feeForm.onsubmit=async event=>{
+ event.preventDefault();
+ const selected=feeSelected,save=feeForm.querySelector('[type=submit]'),status=$('feeStatus');
+ const active=()=>feeSelected===selected&&auth.session?.user?.id===selected?.uid&&admin.isOwner;
+ if(!selected||!active()||save.disabled||!feeForm.reportValidity())return;
+ const fields=selected.key==='terms'?['deadline','warning']:['rate'];
+ const data=Object.fromEntries(fields.map(key=>['p_'+key,feeForm.elements[key].valueAsNumber]));
+ if(!Object.values(data).every(Number.isFinite))return;
+ save.disabled=true;
+ try{
+  const result=await ownerParameterRpc('ts_owner_commission_policy',data);
+  if(active()){
+   for(const key of fields)feeForm.elements[key].value=result[key];
+   status.textContent='Configurações salvas.';
+   feeSimulation();
+  }
+ }catch(error){if(active())status.textContent=messageError(error)}
+ finally{if(active())save.disabled=false}
+};
 const bookingRulesForm=$('bookingRulesForm');
-let bookingRulesDraft=null, bookingRulesGeneration=0;
-async function loadBookingRules(){const seq=++bookingRulesGeneration;bookingRulesForm.reset();$('bookingRulesStatus').textContent='Consultando regras vigentes…';const save=bookingRulesForm.querySelector('[type=submit]');save.disabled=true;try{const result=await categoryRpc('ts_get_booking_settings');if(seq!==bookingRulesGeneration||!admin.isOwner)return;const data=Array.isArray(result)?result[0]:result;for(const field of bookingRulesForm.querySelectorAll('input'))field.value=(bookingRulesDraft||data||{})[field.name]??'';$('bookingRulesStatus').textContent='';}catch(e){if(seq!==bookingRulesGeneration)return;for(const field of bookingRulesForm.querySelectorAll('input'))field.value=bookingRulesDraft?.[field.name]??'';$('bookingRulesStatus').textContent='Não foi possível consultar as regras vigentes. Campos disponíveis para prévia.';}finally{if(seq===bookingRulesGeneration)save.disabled=false;}}
+const bookingRulesSave=bookingRulesForm.querySelector('[type=submit]');
+const bookingRulesStatus=$('bookingRulesStatus');
+let bookingRulesGeneration=0;
+function showBookingRules(result){
+ const data=Array.isArray(result)?result[0]:result;
+ const fields=[...bookingRulesForm.querySelectorAll('input')];
+ if(!data||!fields.every(field=>Object.hasOwn(data,field.name)))throw Error('O servidor não retornou as regras de agendamento.');
+ for(const field of fields)field.value=data[field.name]??'';
+ return data;
+}
+async function loadBookingRules(){
+ const seq=++bookingRulesGeneration;
+ const uid=auth.session?.user?.id;
+ bookingRulesForm.reset();
+ bookingRulesStatus.textContent='Consultando regras vigentes…';
+ bookingRulesSave.disabled=true;
+ try{
+  const result=await ownerParameterRpc('ts_get_booking_settings');
+  if(seq!==bookingRulesGeneration||uid!==auth.session?.user?.id||!admin.isOwner)return;
+  showBookingRules(result);
+  bookingRulesSave.disabled=false;
+  bookingRulesStatus.textContent='';
+ }catch(e){
+  if(seq===bookingRulesGeneration&&uid===auth.session?.user?.id)
+   bookingRulesStatus.textContent='Não foi possível consultar as regras vigentes. '+messageError(e);
+ }
+}
 $('bookingRulesBack').onclick=$('bookingRulesCancel').onclick=()=>window.tsNavigate('admGeralParametros');
-bookingRulesForm.onsubmit=e=>{e.preventDefault();if(!admin.isOwner)return;bookingRulesDraft=Object.fromEntries(new FormData(bookingRulesForm));$('bookingRulesStatus').textContent='Prévia salva nesta sessão. Nenhuma regra vigente foi alterada.';};
+bookingRulesForm.onsubmit=async e=>{
+ e.preventDefault();
+ if(!admin.isOwner||bookingRulesSave.disabled||!bookingRulesForm.reportValidity())return;
+ const seq=bookingRulesGeneration;
+ const uid=auth.session?.user?.id;
+ const active=()=>seq===bookingRulesGeneration&&uid===auth.session?.user?.id&&admin.isOwner;
+ const params=Object.fromEntries([...new FormData(bookingRulesForm)].map(([key,value])=>
+  ['p_'+key.replace(/^booking_/,''),value===''?null:Number(value)]));
+ bookingRulesSave.disabled=true;
+ bookingRulesStatus.textContent='Salvando regras…';
+ try{
+  const result=await ownerParameterRpc('ts_owner_update_booking_schedule',params);
+  if(!active())return;
+  showBookingRules(result);
+  void window.ts315LoadDispatchRules().catch(()=>{});
+  bookingRulesStatus.textContent='Regras de agendamento salvas.';
+ }catch(e){
+  if(active())bookingRulesStatus.textContent=messageError(e);
+ }finally{
+  if(active())bookingRulesSave.disabled=false;
+ }
+};
 const dispatchRulesForm=$('dispatchRulesForm');
-let dispatchRulesDraft=null;
-function loadDispatchRules(){dispatchRulesForm.reset();for(const field of dispatchRulesForm.elements){if(field.name&&dispatchRulesDraft?.[field.name]!=null)field.value=dispatchRulesDraft[field.name];}$('dispatchRulesStatus').textContent='';}
+const dispatchRulesSave=dispatchRulesForm.querySelector('[type=submit]');
+const dispatchRulesStatus=$('dispatchRulesStatus');
+let dispatchRulesGeneration=0;
+function showDispatchRules(data){
+ if(!Number.isInteger(data?.accept)||data.accept<=0||
+    (data.interval!==null&&(!Number.isInteger(data.interval)||data.interval<0))||
+    !['manual','retry'].includes(data.fallback))throw Error('O servidor não retornou as regras de despacho.');
+ dispatchRulesForm.elements.namedItem('accept').value=data.accept;
+ dispatchRulesForm.elements.namedItem('interval').value=data.interval??'';
+ dispatchRulesForm.elements.namedItem('fallback').value=data.fallback;
+}
+async function loadDispatchRules(){
+ const generation=++dispatchRulesGeneration;
+ const uid=auth.session?.user?.id;
+ dispatchRulesForm.reset();
+ dispatchRulesSave.disabled=true;
+ dispatchRulesStatus.textContent='Consultando regras vigentes…';
+ try{
+  const data=await ownerParameterRpc('ts_owner_get_dispatch_rules');
+  if(generation!==dispatchRulesGeneration||uid!==auth.session?.user?.id||!admin.isOwner)return;
+  showDispatchRules(data);
+  dispatchRulesSave.disabled=false;
+  dispatchRulesStatus.textContent='';
+ }catch(e){
+  if(generation===dispatchRulesGeneration&&uid===auth.session?.user?.id&&admin.isOwner)
+   dispatchRulesStatus.textContent=messageError(e);
+ }
+}
 $('dispatchRulesBack').onclick=$('dispatchRulesCancel').onclick=()=>window.tsNavigate('admGeralParametros');
-dispatchRulesForm.onsubmit=e=>{e.preventDefault();if(!admin.isOwner)return;dispatchRulesDraft=Object.fromEntries(new FormData(dispatchRulesForm));$('dispatchRulesStatus').textContent='Prévia salva nesta sessão. Nenhuma regra vigente foi alterada.';};
+dispatchRulesForm.onsubmit=async e=>{
+ e.preventDefault();
+ if(!admin.isOwner||dispatchRulesSave.disabled||!dispatchRulesForm.reportValidity())return;
+ const generation=dispatchRulesGeneration;
+ const uid=auth.session?.user?.id;
+ const active=()=>generation===dispatchRulesGeneration&&uid===auth.session?.user?.id&&admin.isOwner;
+ const values=new FormData(dispatchRulesForm);
+ dispatchRulesSave.disabled=true;
+ dispatchRulesStatus.textContent='Salvando regras…';
+ try{
+  const data=await ownerParameterRpc('ts_owner_update_dispatch_rules',{
+   p_interval:Number(values.get('interval')),p_fallback:values.get('fallback')
+  });
+  if(!active())return;
+  showDispatchRules(data);
+  dispatchRulesStatus.textContent='Regras de despacho salvas.';
+ }catch(e){
+  if(active())dispatchRulesStatus.textContent=messageError(e);
+ }finally{
+  if(active())dispatchRulesSave.disabled=false;
+ }
+};
 const driverRulesForm=$('driverRulesForm');
 let driverRulesDraft=null;
 function loadDriverRules(){driverRulesForm.reset();for(const field of driverRulesForm.elements){if(field.name&&driverRulesDraft?.[field.name]!=null)field.value=driverRulesDraft[field.name];}$('driverRulesStatus').textContent='';}
 $('driverRulesBack').onclick=$('driverRulesCancel').onclick=()=>window.tsNavigate('admGeralParametros');
 driverRulesForm.onsubmit=e=>{e.preventDefault();if(!admin.isOwner)return;driverRulesDraft=Object.fromEntries(new FormData(driverRulesForm));$('driverRulesStatus').textContent='Prévia salva nesta sessão. Nenhuma regra vigente foi alterada.';};
 const paymentRulesForm=$('paymentRulesForm');
-let paymentRulesDraft=null;
-function loadPaymentRules(){paymentRulesForm.reset();for(const field of paymentRulesForm.elements){if(field.name&&paymentRulesDraft?.[field.name]!=null)field.value=paymentRulesDraft[field.name];}$('paymentRulesStatus').textContent='';}
+const pixFields=['pix_key','pix_holder_name','pix_bank_name'];
+const paymentMethodFields={pix:'pix',cash:'cash',debit:'debit_card',credit:'credit_card'};
+let paymentEditor=null;
+function showPaymentRules(selected,{methods,pix}){
+ for(const key of pixFields){
+  const field=paymentRulesForm.elements[key];
+  field.value=pix[key]??'';field.disabled=false;
+ }
+ for(const [name,key] of Object.entries(paymentMethodFields)){
+  const field=paymentRulesForm.elements[name];
+  field.value=methods[key]===false?'no':'yes';field.disabled=false;field.required=true;
+ }
+ selected.savedPix=Object.fromEntries(pixFields.map(key=>[key,pix[key]??'']));
+ selected.savedMethods=methods;
+}
+async function loadPaymentRules(){
+ const selected=paymentEditor={uid:auth.session?.user?.id};
+ const save=paymentRulesForm.querySelector('[type=submit]'),status=$('paymentRulesStatus');
+ paymentRulesForm.reset();
+ paymentRulesForm.querySelectorAll('select,input').forEach(field=>{field.disabled=true;});
+ const note=paymentRulesForm.querySelector(':scope > .note');
+ if(note)note.textContent='Métodos e PIX disponíveis para novas contratações. As condições de recebimento seguem as regras vigentes.';
+ save.disabled=true;save.textContent='Salvar';
+ status.textContent='Carregando…';
+ try{
+  const settings=await ownerParameterRpc('ts_owner_payment_methods');
+  if(paymentEditor!==selected||auth.session?.user?.id!==selected.uid)return;
+  showPaymentRules(selected,settings);
+  status.textContent='';save.disabled=false;
+ }catch(error){if(paymentEditor===selected)status.textContent=messageError(error)}
+}
 $('paymentRulesBack').onclick=$('paymentRulesCancel').onclick=()=>window.tsNavigate('admGeralParametros');
-paymentRulesForm.onsubmit=e=>{e.preventDefault();if(!admin.isOwner)return;paymentRulesDraft=Object.fromEntries(new FormData(paymentRulesForm));$('paymentRulesStatus').textContent='Prévia salva nesta sessão. Nenhuma condição financeira vigente foi alterada.';};
+paymentRulesForm.onsubmit=async event=>{
+ event.preventDefault();
+ const selected=paymentEditor, save=paymentRulesForm.querySelector('[type=submit]'), status=$('paymentRulesStatus');
+ const active=()=>paymentEditor===selected&&auth.session?.user?.id===selected?.uid&&admin.isOwner;
+ if(!selected||!active()||save.disabled||!paymentRulesForm.reportValidity())return;
+ const data=Object.fromEntries(pixFields.map(key=>[key,paymentRulesForm.elements[key].value.trim()]));
+ const methods=Object.fromEntries(Object.entries(paymentMethodFields).map(([name,key])=>[key,paymentRulesForm.elements[name].value==='yes']));
+ const changedMethods=Object.fromEntries(Object.entries(methods).filter(([key,value])=>selected.savedMethods[key]!==value));
+ const changedPix=pixFields.some(key=>selected.savedPix[key]!==data[key]);
+ if(changedPix&&pixFields.some(key=>!data[key])){status.textContent='Preencha todos os dados do PIX.';return}
+ save.disabled=true;
+ try{
+  const settings=await ownerParameterRpc('ts_owner_payment_methods',{
+   p_changes:Object.keys(changedMethods).length?changedMethods:null,
+   p_pix:changedPix?data:null
+  });
+  if(active()){
+   showPaymentRules(selected,settings);
+   status.textContent='Configurações de pagamento salvas.';
+  }
+ }catch(error){if(active())status.textContent=messageError(error)}
+ finally{if(active())save.disabled=false}
+};
 const notificationRulesForm=$('notificationRulesForm');
 let notificationRulesDraft=null;
 function loadNotificationRules(){notificationRulesForm.reset();for(const field of notificationRulesForm.elements){if(field.name&&notificationRulesDraft?.[field.name]!=null)field.value=notificationRulesDraft[field.name];}$('notificationRulesStatus').textContent='';}
@@ -494,7 +1206,7 @@ termsRulesForm.onsubmit=e=>{e.preventDefault();if(!admin.isOwner)return;termsRul
 const admGeral=installOwnerNavigation({
  isOwner:()=>admin.isOwner,
  selectManagementTab,
- onRouteChange:section=>{if(section==='reservas'&&admin.isOwner)admin.render();if(section==='termsrules')loadTermsRules();if(!section)termsRulesDraft=null;if(section==='permissionrules')loadPermissionRules();if(!section)permissionRulesDraft=null;if(section==='notificationrules')loadNotificationRules();if(!section)notificationRulesDraft=null;if(section==='paymentrules')loadPaymentRules();if(!section)paymentRulesDraft=null;if(section==='driverrules')loadDriverRules();if(!section)driverRulesDraft=null;if(section==='dispatchrules')loadDispatchRules();if(!section)dispatchRulesDraft=null;if(section==='bookingrules')loadBookingRules();else bookingRulesGeneration++;if(!section)bookingRulesDraft=null;if(section==='taxas')loadFees();else closeFee();if(!section)feeDrafts.clear();if(section==='tarifas')loadTariffs();else closeTariff();if(!section)tariffDrafts.clear();operations.setRoute(section);ownerDispatch.setRoute(section);if(section==='categorias'){$('categoryCancel').click();loadCategories();}else{categoryGeneration++;categoryEditing=null;}},
+ onRouteChange:section=>{if(section==='reservas'&&admin.isOwner){admin.render();ts312Dirty=true;}if(section==='termsrules')loadTermsRules();if(!section)termsRulesDraft=null;if(section==='permissionrules')loadPermissionRules();if(!section)permissionRulesDraft=null;if(section==='notificationrules')loadNotificationRules();if(!section)notificationRulesDraft=null;if(section==='paymentrules')loadPaymentRules();else paymentEditor=null;if(section==='driverrules')loadDriverRules();if(!section)driverRulesDraft=null;if(section==='dispatchrules')loadDispatchRules();else dispatchRulesGeneration++;if(section==='bookingrules')loadBookingRules();else bookingRulesGeneration++;if(section==='taxas')loadFees();else closeFee();if(section==='tarifas')loadTariffs();else closeTariff();operations.setRoute(section);ownerDispatch.setRoute(section);if(section==='categorias'){$('categoryCancel').click();loadCategories();}else{categoryGeneration++;categoryEditing=null;}},
  onReset:ownerDispatch.reset,
  ownerDispatchSnapshot:ownerDispatch.snapshot,
  hasPendingAssignment:()=>[...document.querySelectorAll('.ts-assign-select')].some(select=>
@@ -616,8 +1328,6 @@ $('tsRoleRetry').onclick=async()=>{
  openAccountArea(await resolveAccountArea());
 };
 
-if(inviteToken)setTimeout(driverOpenInvite,0);
-
 try{
  const saved=readStoredSession();
  if(saved?.access_token)setSession(saved);
@@ -625,8 +1335,9 @@ try{
 renderAuth();
 if(auth.session&&!inviteToken)showAccountCheck();
 void (async()=>{
- await handleAuthRedirect();
- if(!auth.session||inviteToken)return;
+ if(await handleAuthRedirect())return;
+ if(inviteToken){await driverOpenInvite();return;}
+ if(!auth.session)return;
  const role=await resolveAccountArea();
  if(document.querySelector('#tsRoleAccess.active'))openAccountArea(role);
 })();
@@ -646,19 +1357,83 @@ function tsInitEditing(){
 
 const fields=[['service_type','Tipo de serviço'],['client_name','Nome do cliente'],['client_email','E-mail'],['client_phone','Telefone'],['origin','Origem'],['destination','Destino'],['pickup_date','Data','date'],['pickup_time','Horário','time'],['passengers','Passageiros','number'],['luggage','Bagagens','number'],['flight_number','Voo'],['notes','Observações'],['driver_id','Motorista'],['total_amount','Valor total','number'],['balance_amount','Saldo para pagamento ao final da prestação do serviço','number'],['booking_status','Status da reserva'],['payment_status','Status do pagamento']];
 const editor=document.getElementById('ts295Edit'), form=document.getElementById('ts295Form'), holder=document.getElementById('ts295Fields');
-let editing=null,owner=false,manager=false;
-async function roles(){const s=await current();if(!s)return;const h={Authorization:'Bearer '+s.access_token};const [o,a]=await Promise.all([req('/rest/v1/rpc/is_owner',{method:'POST',headers:h,body:'{}'}).catch(()=>false),req('/rest/v1/rpc/is_admin',{method:'POST',headers:h,body:'{}'}).catch(()=>false)]);owner=o===true;manager=a===true;}
-function closeEditor(){editor.classList.add('hidden');editing=null}
+let editing=null,editAccountId=null,owner=false,editGeneration=0;
+async function roles(){
+ const uid=auth.session?.user?.id;
+ const session=await current();
+ if(!uid||session?.user?.id!==uid)return null;
+ const headers={Authorization:'Bearer '+session.access_token};
+ const [isOwner,isManager]=await Promise.all([
+  req('/rest/v1/rpc/is_owner',{method:'POST',headers,body:'{}'}).catch(()=>false),
+  req('/rest/v1/rpc/is_admin',{method:'POST',headers,body:'{}'}).catch(()=>false)
+ ]);
+ return uid===auth.session?.user?.id?{uid,isOwner:isOwner===true,isManager:isManager===true}:null;
+}
+function closeEditor(){
+ editGeneration++;
+ editor.classList.add('hidden');
+ editing=null;
+ editAccountId=null;
+ holder.replaceChildren();
+ const save=form.querySelector('[type=submit]');
+ save.disabled=false;
+ save.textContent='Salvar alterações';
+}
 document.getElementById('ts295Close').onclick=closeEditor;
 function resPicker(input){if(!input||input.parentElement.classList.contains('res-native-picker'))return;const type=input.type;const box=document.createElement('span');box.className='res-native-picker';const display=document.createElement('span');display.className='res-picker-value';display.setAttribute('aria-hidden','true');const icon=document.createElement('span');icon.className='res-picker-icon';icon.setAttribute('aria-hidden','true');icon.innerHTML=type==='date'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>':'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>';input.before(box);box.append(display,icon,input);const sync=()=>{display.textContent=input.value?(type==='date'?input.value.split('-').reverse().join('/'):input.value.slice(0,5)):(type==='date'?'DD/MM/AAAA':'HH:MM')};input.addEventListener('input',sync);input.addEventListener('change',sync);sync();}
 for(const id of ['adminResStart','adminResEnd'])resPicker(document.getElementById(id));
-function showEditor(b){editing=b;holder.innerHTML='';const allowed=fields.filter(([k])=>(owner||k!=='payment_status')&&(k!=='driver_id'||(!owner&&!dispatchOffers?.bookingState(b.id))));for(const [key,label,type] of allowed){const wrap=document.createElement('div');const lab=document.createElement('label');lab.textContent=key==='balance_amount'?'Saldo a pagar':label;const inp=document.createElement(['payment_status','booking_status','driver_id','service_type'].includes(key)?'select':key==='notes'?'textarea':'input');inp.dataset.field=key;if(inp.tagName==='INPUT')inp.type=type||'text';if(type==='number')inp.step='any';if(key==='service_type'){const modalities=[['transfer','Transfer'],['city_tour','City Tour'],['driver_at_disposal','Motorista à disposição'],['wedding','Casamento']];for(const [v,t] of modalities){const opt=new Option(t,v);if(v!=='transfer'&&String(b[key]||'').toLowerCase()!==v){opt.disabled=true;opt.text=t+' (em preparação)'}inp.add(opt)}if(b[key]&&!Array.from(inp.options).some(o=>o.value===String(b[key])))inp.add(new Option('Atual: '+b[key],b[key]));}else if(key==='payment_status'){for(const [v,t] of [['pending','Pendente'],['paid','Pago']])inp.add(new Option(t,v));if(!['pending','paid'].includes(String(b[key])))inp.add(new Option('Atual: '+b[key],b[key]));}else if(key==='booking_status'){for(const [v,t] of [['pending','Pendente'],['confirmed','Confirmada'],['completed','Concluída'],['cancelled','Cancelada']])inp.add(new Option(t,v));if(!['pending','confirmed','completed','cancelled'].includes(String(b[key])))inp.add(new Option('Atual: '+b[key],b[key]));}else if(key==='driver_id'){inp.add(new Option('Sem motorista',''));for(const d of admin.drivers){const uid=d.driver_id||d.user_id||d.id;const name=d.full_name||d.name||uid;if(uid)inp.add(new Option(name,uid))}if(b[key]&&!Array.from(inp.options).some(o=>o.value===b[key]))inp.add(new Option('Motorista atual',b[key]));}inp.value=b[key]==null?'':String(b[key]).slice(0,type==='date'?10:type==='time'?5:undefined);if(['service_type','notes','origin','destination','client_name','client_email','driver_id'].includes(key))wrap.className='ts298-wide';wrap.appendChild(lab);if(['total_amount','balance_amount'].includes(key)){const moneyBox=document.createElement('div');moneyBox.className='ts303-currency';const prefix=document.createElement('span');prefix.textContent='R$';moneyBox.append(prefix,inp);wrap.appendChild(moneyBox)}else wrap.appendChild(inp);holder.appendChild(wrap)}if(owner){$('resEditCode').textContent='Reserva '+b.id.slice(0,8).toUpperCase();const groups=[['Trajeto e horário',['service_type','pickup_date','pickup_time','origin','destination']],['Detalhes do embarque',['passengers','luggage','flight_number','notes']],['Cliente e passageiro',['client_name','client_email','client_phone']],['Valores e pagamento',['total_amount','balance_amount','payment_status']],['Situação da reserva',['booking_status']]];for(const [title,keys] of groups){const d=document.createElement('details');d.className='res-edit-group';const h=document.createElement('summary');h.textContent=title;const grid=document.createElement('div');grid.className='res-edit-grid';d.append(h,grid);for(const k of keys){const el=holder.querySelector('[data-field="'+k+'"]');if(el){const wrap=el.closest('.ts303-currency')?.parentElement||el.parentElement;grid.append(wrap);if(k==='origin'){wrap.classList.add('res-origin');const stops=document.createElement('div');stops.className='ts298-wide res-edit-stops';grid.append(stops);const add=document.createElement('button');add.type='button';add.className='res-add-stop';add.textContent='+ Adicionar parada';const insert=(st={address:'',minutes:10})=>{const row=document.createElement('div');row.className='res-edit-stop';row.originalStop=st;row.innerHTML='<label>Parada</label><input class="res-stop-address" aria-label="Endereço da parada"><label>Tempo de parada</label><select class="res-stop-minutes" aria-label="Tempo de parada"></select><button type="button" class="res-remove-stop">Remover parada</button>';row.querySelector('input').value=st.address||'';const sel=row.querySelector('select');for(let i=10;i<=360;i+=10)sel.add(new Option(i+' min',i));if(!Array.from(sel.options).some(o=>Number(o.value)===Number(st.minutes)))sel.add(new Option((st.minutes||0)+' min',st.minutes||0));sel.value=st.minutes??10;row.querySelector('button').onclick=()=>row.remove();stops.insertBefore(row,add)};stops.append(add);bookingStops(b.stops).forEach(insert);add.onclick=()=>{if(stops.querySelectorAll('.res-edit-stop').length<8)insert()};}if(k==='destination')wrap.classList.add('res-destination');}}holder.append(d)}const note=document.createElement('p');note.className='res-edit-note';note.textContent='Alterações registradas no histórico. Pagamentos existentes não são modificados.';holder.append(note)}else $('resEditCode').textContent='';holder.querySelectorAll('input[type=date],input[type=time]').forEach(resPicker);editor.classList.remove('hidden')}
-form.onsubmit=async e=>{e.preventDefault();if(!editing)return;const changes={};for(const inp of holder.querySelectorAll('[data-field]')){const k=inp.dataset.field,v=inp.value.trim(),old=editing[k]==null?'':String(editing[k]).slice(0,inp.type==='date'?10:inp.type==='time'?5:undefined);if(v===old)continue;if(['passengers','luggage','total_amount','deposit_amount','balance_amount','deposit_percentage'].includes(k)){if(!v||!Number.isFinite(Number(v))){v292Notify('Campo inválido','Confira o campo '+k);return}changes[k]=Number(v)}else if(k==='driver_id'){changes[k]=v||null}else changes[k]=v}
-const save=form.querySelector('[type=submit]');if(save.disabled)return;save.disabled=true;const original=editing;try{if(owner){const stopRows=[...holder.querySelectorAll('.res-edit-stop')];const stops=stopRows.map(r=>({...r.originalStop,address:r.querySelector('input').value.trim(),minutes:Number(r.querySelector('select').value)}));if(stops.some(st=>!st.address))throw Error('Preencha todos os endereços das paradas.');const oldStops=bookingStops(original.stops);const normalized=oldStops.map(st=>({address:st.address||'',minutes:Number(st.minutes??10)}));if(JSON.stringify(stops.map(st=>({address:st.address,minutes:st.minutes})))!==JSON.stringify(normalized))changes.stops=stops;const routeChanged=['origin','destination','stops'].some(k=>Object.hasOwn(changes,k));if(routeChanged){const origin=changes.origin??original.origin,destination=changes.destination??original.destination;if(!origin||!destination)throw Error('Informe origem e destino.');save.textContent='Calculando rota…';const svc=window.tsRouteServices;if(!svc)throw Error('Serviço de rotas indisponível.');const coords=[];for(const address of [origin,...stops.map(st=>st.address),destination])coords.push(await svc.geocode(address));const km=await svc.roadDistance(coords);if(!Number.isFinite(km)||km<=0)throw Error('Distância inválida.');const o=coords[0],d=coords.at(-1);if(changes.stops)changes.stops=stops.map(st=>({address:st.address,minutes:st.minutes}));Object.assign(changes,{distance_km:km,origin_latitude:o.lat,origin_longitude:o.lon,origin_municipality:o.municipality,origin_state:o.state,origin_ibge_code:null,destination_latitude:d.lat,destination_longitude:d.lon,destination_municipality:d.municipality,destination_state:d.state,destination_ibge_code:null,route_distance_source:'osrm'});let suggestion=null;try{const q=await window.tsOwnerDispatchQuote({distance_km:km,origin_municipality:o.municipality,destination_municipality:d.municipality,origin_state:o.state,destination_state:d.state,is_gig:svc.gig(destination),stop_minutes:stops.reduce((n,st)=>n+st.minutes,0)},Number(changes.passengers??original.passengers));if(q.total!=null)suggestion=money(q.total)}catch{}if(editing!==original)return;const msg='Distância atualizada: '+km.toFixed(1).replace('.',',')+' km. '+(suggestion?'Valor sugerido: '+suggestion+'. ':'Cotação automática indisponível. ')+'Valor final: '+money(changes.total_amount??original.total_amount)+'. Salvar com esse valor?';if(!window.confirm(msg))return;}}}catch(err){v292Notify('Não foi possível calcular o trajeto',messageError(err));return}finally{save.disabled=false;save.textContent='Salvar alterações'}if(editing!==original)return;
+function showEditor(b,uid){editing=b;editAccountId=uid;const save=form.querySelector('[type=submit]');save.disabled=false;save.textContent='Salvar alterações';holder.innerHTML='';const allowed=fields.filter(([k])=>(owner||k!=='payment_status')&&(k!=='driver_id'||(!owner&&!dispatchOffers?.bookingState(b.id))));for(const [key,label,type] of allowed){const wrap=document.createElement('div');const lab=document.createElement('label');lab.textContent=key==='balance_amount'?'Saldo a pagar':label;const inp=document.createElement(['payment_status','booking_status','driver_id','service_type'].includes(key)?'select':key==='notes'?'textarea':'input');inp.dataset.field=key;if(inp.tagName==='INPUT')inp.type=type||'text';if(type==='number')inp.step='any';if(key==='service_type'){const modalities=[['transfer','Transfer'],['city_tour','City Tour'],['driver_at_disposal','Motorista à disposição'],['wedding','Casamento']];for(const [v,t] of modalities){const opt=new Option(t,v);if(v!=='transfer'&&String(b[key]||'').toLowerCase()!==v){opt.disabled=true;opt.text=t+' (em preparação)'}inp.add(opt)}if(b[key]&&!Array.from(inp.options).some(o=>o.value===String(b[key])))inp.add(new Option('Atual: '+b[key],b[key]));}else if(key==='payment_status'){for(const [v,t] of [['pending','Pendente'],['paid','Pago']])inp.add(new Option(t,v));if(!['pending','paid'].includes(String(b[key])))inp.add(new Option('Atual: '+b[key],b[key]));}else if(key==='booking_status'){for(const [v,t] of [['pending','Pendente'],['confirmed','Confirmada'],['completed','Concluída'],['cancelled','Cancelada']])inp.add(new Option(t,v));if(!['pending','confirmed','completed','cancelled'].includes(String(b[key])))inp.add(new Option('Atual: '+b[key],b[key]));}else if(key==='driver_id'){inp.add(new Option('Sem motorista',''));for(const d of admin.drivers){const uid=d.driver_id||d.user_id||d.id;const name=d.full_name||d.name||uid;if(uid)inp.add(new Option(name,uid))}if(b[key]&&!Array.from(inp.options).some(o=>o.value===b[key]))inp.add(new Option('Motorista atual',b[key]));}inp.value=b[key]==null?'':String(b[key]).slice(0,type==='date'?10:type==='time'?5:undefined);if(['service_type','notes','origin','destination','client_name','client_email','driver_id'].includes(key))wrap.className='ts298-wide';wrap.appendChild(lab);if(['total_amount','balance_amount'].includes(key)){const moneyBox=document.createElement('div');moneyBox.className='ts303-currency';const prefix=document.createElement('span');prefix.textContent='R$';moneyBox.append(prefix,inp);wrap.appendChild(moneyBox)}else wrap.appendChild(inp);holder.appendChild(wrap)}if(owner){$('resEditCode').textContent='Reserva '+b.id.slice(0,8).toUpperCase();const groups=[['Trajeto e horário',['service_type','pickup_date','pickup_time','origin','destination']],['Detalhes do embarque',['passengers','luggage','flight_number','notes']],['Cliente e passageiro',['client_name','client_email','client_phone']],['Valores e pagamento',['total_amount','balance_amount','payment_status']],['Situação da reserva',['booking_status']]];for(const [title,keys] of groups){const d=document.createElement('details');d.className='res-edit-group';const h=document.createElement('summary');h.textContent=title;const grid=document.createElement('div');grid.className='res-edit-grid';d.append(h,grid);for(const k of keys){const el=holder.querySelector('[data-field="'+k+'"]');if(el){const wrap=el.closest('.ts303-currency')?.parentElement||el.parentElement;grid.append(wrap);if(k==='origin'){wrap.classList.add('res-origin');const stops=document.createElement('div');stops.className='ts298-wide res-edit-stops';grid.append(stops);const add=document.createElement('button');add.type='button';add.className='res-add-stop';add.textContent='+ Adicionar parada';const insert=(st={address:'',minutes:10})=>{const row=document.createElement('div');row.className='res-edit-stop';row.originalStop=st;row.innerHTML='<label>Parada</label><input class="res-stop-address" aria-label="Endereço da parada"><label>Tempo de parada</label><select class="res-stop-minutes" aria-label="Tempo de parada"></select><button type="button" class="res-remove-stop">Remover parada</button>';row.querySelector('input').value=st.address||'';const sel=row.querySelector('select');for(let i=10;i<=360;i+=10)sel.add(new Option(i+' min',i));if(!Array.from(sel.options).some(o=>Number(o.value)===Number(st.minutes)))sel.add(new Option((st.minutes||0)+' min',st.minutes||0));sel.value=st.minutes??10;row.querySelector('button').onclick=()=>row.remove();stops.insertBefore(row,add)};stops.append(add);bookingStops(b.stops).forEach(insert);add.onclick=()=>{if(stops.querySelectorAll('.res-edit-stop').length<8)insert()};}if(k==='destination')wrap.classList.add('res-destination');}}holder.append(d)}const note=document.createElement('p');note.className='res-edit-note';note.textContent='Alterações registradas no histórico. Pagamentos existentes não são modificados.';holder.append(note)}else $('resEditCode').textContent='';holder.querySelectorAll('input[type=date],input[type=time]').forEach(resPicker);editor.classList.remove('hidden')}
+form.onsubmit=async e=>{
+ e.preventDefault();
+ if(!editing||editAccountId!==auth.session?.user?.id)return;
+ const original=editing,uid=editAccountId,generation=editGeneration;
+ const active=()=>generation===editGeneration&&editing===original&&uid===auth.session?.user?.id;
+ const changes={};for(const inp of holder.querySelectorAll('[data-field]')){const k=inp.dataset.field,v=inp.value.trim(),old=editing[k]==null?'':String(editing[k]).slice(0,inp.type==='date'?10:inp.type==='time'?5:undefined);if(v===old)continue;if(['passengers','luggage','total_amount','deposit_amount','balance_amount','deposit_percentage'].includes(k)){if(!v||!Number.isFinite(Number(v))){v292Notify('Campo inválido','Confira o campo '+k);return}changes[k]=Number(v)}else if(k==='driver_id'){changes[k]=v||null}else changes[k]=v}
+const save=form.querySelector('[type=submit]');if(save.disabled)return;save.disabled=true;try{if(owner){const stopRows=[...holder.querySelectorAll('.res-edit-stop')];const stops=stopRows.map(r=>({...r.originalStop,address:r.querySelector('input').value.trim(),minutes:Number(r.querySelector('select').value)}));const oldStops=bookingStops(original.stops);const normalized=oldStops.map(st=>({address:st.address||'',minutes:Number(st.minutes??10)}));if(JSON.stringify(stops.map(st=>({address:st.address,minutes:st.minutes})))!==JSON.stringify(normalized))changes.stops=stops;const routeChanged=['origin','destination','stops'].some(k=>Object.hasOwn(changes,k));if(routeChanged){if(stops.some(st=>!st.address))throw Error('Preencha todos os endereços das paradas.');const origin=changes.origin??original.origin,destination=changes.destination??original.destination;if(!origin||!destination)throw Error('Informe origem e destino.');save.textContent='Calculando rota…';const svc=window.tsRouteServices;if(!svc)throw Error('Serviço de rotas indisponível.');const coords=[];for(const address of [origin,...stops.map(st=>st.address),destination]){
+ coords.push(await svc.geocode(address));
+ if(!active())return;
+}const km=await svc.roadDistance(coords);if(!active())return;if(!Number.isFinite(km)||km<=0)throw Error('Distância inválida.');const o=coords[0],d=coords.at(-1);if(changes.stops)changes.stops=stops.map(st=>({address:st.address,minutes:st.minutes}));Object.assign(changes,{distance_km:km,origin_latitude:o.lat,origin_longitude:o.lon,origin_municipality:o.municipality,origin_state:o.state,origin_ibge_code:null,destination_latitude:d.lat,destination_longitude:d.lon,destination_municipality:d.municipality,destination_state:d.state,destination_ibge_code:null,route_distance_source:'osrm'});let suggestion=null;try{const q=await window.tsOwnerDispatchQuote({distance_km:km,origin_municipality:o.municipality,destination_municipality:d.municipality,origin_state:o.state,destination_state:d.state,is_gig:svc.gig(destination),stop_minutes:stops.reduce((n,st)=>n+st.minutes,0)},Number(changes.passengers??original.passengers));if(q.total!=null)suggestion=money(q.total)}catch{}if(!active())return;const msg='Distância atualizada: '+km.toFixed(1).replace('.',',')+' km. '+(suggestion?'Valor sugerido: '+suggestion+'. ':'Cotação automática indisponível. ')+'Valor final: '+money(changes.total_amount??original.total_amount)+'. Salvar com esse valor?';if(!window.confirm(msg))return;}}}catch(err){if(active())v292Notify('Não foi possível calcular o trajeto',messageError(err));return}finally{if(generation===editGeneration){save.disabled=false;save.textContent='Salvar alterações'}}if(!active())return;
 if(!Object.keys(changes).length){v292Notify('Nenhuma alteração','Modifique pelo menos um campo para salvar.');return}
-save.disabled=true;try{const s=await current();await req('/rest/v1/rpc/admin_edit_booking',{method:'POST',headers:{Authorization:'Bearer '+s.access_token},body:JSON.stringify({p_booking_id:original.id,p_changes:changes})});closeEditor();document.getElementById('v292Modal').classList.add('hidden');v292Notify('Reserva atualizada','As alterações foram salvas e registradas no histórico.');if(typeof loadAdminBookings==='function')await loadAdminBookings();else if(typeof window.tsLoadAdminBookings==='function')await window.tsLoadAdminBookings();else document.getElementById('adminRefresh')?.click()}catch(err){v292Notify('Não foi possível salvar',messageError(err))}finally{save.disabled=false}};
+ save.disabled=true;
+ try{
+  const session=await current();
+  if(!active())return;
+  if(session?.user?.id!==uid)throw Error('Sessão expirada. Entre novamente.');
+  await req('/rest/v1/rpc/admin_edit_booking',{
+   method:'POST',headers:{Authorization:'Bearer '+session.access_token},
+   body:JSON.stringify({p_booking_id:original.id,p_changes:changes})
+  });
+  if(!active())return;
+  closeEditor();
+  $('v292Modal').classList.add('hidden');
+  v292Notify('Reserva atualizada','As alterações foram salvas e registradas no histórico.');
+  await admin.refresh();
+ }catch(err){
+  if(active())v292Notify('Não foi possível salvar',messageError(err));
+ }finally{
+  if(generation===editGeneration)save.disabled=false;
+ }
+};
 // Vinculação direta aos cliques existentes; não depende de sobrescrever funções globais.
-async function startEdit(b,admin){try{await roles();if(!owner&&!manager)return v292Notify('Acesso restrito','A edição administrativa é reservada à Gestão.');if(['waiting','offered'].includes(dispatchOffers?.bookingState(b.id)?.state))return v292Notify('Despacho na fila','Assuma a designação manual antes de editar os dados da oferta.');if(!owner&&String(b.payment_status||'pending').toLowerCase()!=='pending')return v292Notify('Edição restrita','Existe pagamento registrado. Somente o administrador geral pode editar esta reserva.');showEditor(b)}catch(err){v292Notify('Falha de autorização',messageError(err))}}
+async function startEdit(b){
+ closeEditor();
+ const generation=editGeneration;
+ const uid=auth.session?.user?.id;
+ const active=()=>generation===editGeneration&&uid===auth.session?.user?.id;
+ try{
+  const role=await roles();
+  if(!active())return;
+  if(!role?.isOwner&&!role?.isManager)return v292Notify('Acesso restrito','A edição administrativa é reservada à Gestão.');
+  if(['waiting','offered'].includes(dispatchOffers?.bookingState(b.id)?.state))
+   return v292Notify('Despacho na fila','Assuma a designação manual antes de editar os dados da oferta.');
+  if(!role.isOwner&&String(b.payment_status||'pending').toLowerCase()!=='pending')
+   return v292Notify('Edição restrita','Existe pagamento registrado. Somente o administrador geral pode editar esta reserva.');
+  owner=role.isOwner;
+  showEditor(b,role.uid);
+ }catch(err){
+  if(active())v292Notify('Falha de autorização',messageError(err));
+ }
+}
 function attachEdit(b,admin){const actions=document.getElementById('v292Actions');if(!actions||!b)return;actions.querySelector('.ts295-edit-btn')?.remove();const btn=document.createElement('button');btn.type='button';btn.className='ts295-edit-btn';btn.textContent='Editar reserva';btn.onclick=()=>startEdit(b,admin);actions.prepend(btn)}
 document.addEventListener('click',event=>{
  const adminOpen=event.target.closest('[data-v292-open]');
@@ -668,6 +1443,7 @@ document.addEventListener('click',event=>{
 });
 // Edição administrativa acessível pelo botão compacto no cartão.
  tsEditAttach=attachEdit;
+ tsEditReset=closeEditor;
 
 }
 if(document.readyState==='loading')window.addEventListener('DOMContentLoaded',tsInitEditing,{once:true});else tsInitEditing();
@@ -679,8 +1455,15 @@ const navigationIcons={
 };
 const nav=document.querySelector('.nav');
 function icons(){nav.querySelectorAll('button[data-page]').forEach(b=>{if(b.querySelector('svg'))return;let label=b.textContent.replace(/^[⌂▦▣☏↶]/,'').trim();b.innerHTML=interfaceIcon(navigationIcons[b.dataset.page])+'<span>'+esc(label)+'</span>'})}icons();new MutationObserver(icons).observe(nav,{childList:true,subtree:true});
-let period='Hoje',entries=[],settings=null,owner=false,seq=0,lastView='',warned=new Set();const money=driver.money, sum=(a,k)=>a.reduce((n,r)=>n+Number(r[k]||0),0), today=driver.today;const rpc=async(n,p={})=>{const s=await current();if(!s)throw Error('Entre novamente');return req('/rest/v1/rpc/'+n,{method:'POST',headers:{Authorization:'Bearer '+s.access_token},body:JSON.stringify(p)})};const row=(k,v)=>'<div class="f314row"><span>'+esc(k)+'</span><strong>'+esc(String(v??'—'))+'</strong></div>';const card=(h,b)=>'<div class="f314card"><h3>'+esc(h)+'</h3>'+b+'</div>';const btn=(label,act,ids='')=>'<button type="button" class="back" data-f314="'+act+'" data-ids="'+esc(ids)+'">'+esc(label)+'</button>';function groups(a){const m=new Map();a.forEach(r=>{const k=r.transfer_direction==='driver_to_company'?[r.driver_id,r.service_date,r.due_date,r.transfer_status].join('|'):r.id;if(!m.has(k))m.set(k,[]);m.get(k).push(r)});return [...m.values()]}
-function transfers(a,admin,driverName){return groups(a).map(g=>{const r=g[0],cash=r.transfer_direction==='driver_to_company',status=r.transfer_status,ids=g.map(x=>x.id).join(',');let b=row('Valor',money(sum(g,'transfer_amount')))+row('Situação',({pending:'Pendente',reported:'Pagamento informado',confirmed:'Confirmado'})[status]||status)+(r.due_date?row('Vencimento',bookingDate(r.due_date)):'')+(admin?row('Motorista',driverName?driverName(r.driver_id):r.driver_id):'');if(admin&&driverName){if(status==='confirmed'&&owner){b+=g.map(x=>btn('Editar registro','correct',x.id)).join('')}else if(cash&&status!=='confirmed'){b+=btn('Confirmar recebimento','confirm',ids)}else if(!cash&&status==='pending'){b+=btn('Informar repasse','report',ids)}else if(!cash&&status==='reported'){b+='<p class="soft-note">Aguardando confirmação do motorista.</p>'}}else if(status!=='confirmed'){if(cash&&!admin){b+=btn('Efetuar pagamento','copy');if(status==='pending')b+=btn('Informar pagamento','report',ids)}if(cash&&admin)b+=btn('Confirmar recebimento','confirm',ids);if(!cash&&admin&&status==='pending')b+=btn('Informar repasse','report',ids);if(!cash&&!admin&&status==='reported')b+=btn('Confirmar recebimento','confirm',ids)}if(admin&&owner&&!driverName)b+=g.map(x=>btn('Editar registro #'+x.booking_id.slice(0,8),'correct',x.id)).join('');if(admin&&driverName)b=b.replaceAll('class="back"','class="adm-geral-button"');return driverName?'<details class="adm-geral-card fin-record fin-transfer"><summary><span>'+esc(driverName(r.driver_id))+'</span><strong class="'+(status==='confirmed'?'fin-paid':'fin-pending')+'">'+esc(money(sum(g,'transfer_amount')))+'</strong><span>'+esc(bookingDate(r.service_date))+'</span></summary>'+b+'</details>':card((cash?'Repasse à empresa':'Repasse ao motorista')+' · '+bookingDate(r.service_date),b)}).join('')||'<p class="soft-note">Nenhum registro.</p>'}
+let period='Hoje',entries=[],settings=null,owner=false,seq=0,lastView='',warned=new Set();const money=driver.money, sum=(a,k)=>a.reduce((n,r)=>n+Number(r[k]||0),0), today=driver.today;const rpc=async(n,p={})=>{const uid=auth.session?.user?.id;const s=await current();if(!uid||s?.user?.id!==uid||auth.session?.user?.id!==uid)throw Error('Entre novamente');return req('/rest/v1/rpc/'+n,{method:'POST',headers:{Authorization:'Bearer '+s.access_token},body:JSON.stringify(p)})};const row=(k,v)=>'<div class="f314row"><span>'+esc(k)+'</span><strong>'+esc(String(v??'—'))+'</strong></div>';const card=(h,b)=>'<div class="f314card"><h3>'+esc(h)+'</h3>'+b+'</div>';const btn=(label,act,ids='',waiting=false)=>'<button type="button" class="back" data-f314="'+act+'" data-ids="'+esc(ids)+'"'+
+ (waiting?' disabled title="Aguardando o motorista informar o pagamento."':'')+'>'+esc(label)+'</button>';function groups(a){const m=new Map();a.forEach(r=>{const k=r.transfer_direction==='driver_to_company'?[r.driver_id,r.service_date,r.due_date,r.transfer_status].join('|'):r.id;if(!m.has(k))m.set(k,[]);m.get(k).push(r)});return [...m.values()]}
+function transfers(a,admin,driverName,adjustments=[],adjustmentsSupported=false){return groups(a).map(g=>{const r=g[0],cash=r.transfer_direction==='driver_to_company',status=r.transfer_status,ids=g.map(x=>x.id).join(',');let b=row('Valor',money(sum(g,'transfer_amount')))+row('Situação',({pending:'Pendente',reported:'Pagamento informado',confirmed:'Confirmado'})[status]||status)+(r.due_date?row('Vencimento',bookingDate(r.due_date)):'')+(admin?row('Motorista',driverName?driverName(r.driver_id):r.driver_id):'');if(admin&&driverName){if(status==='confirmed'&&owner){
+ const entryIds=new Set(g.map(entry=>entry.id));
+ const corrections=adjustments.filter(adjustment=>entryIds.has(adjustment.entry_id));
+ for(const adjustment of corrections)b+=row('Ajuste · '+adjustment.reason,money(adjustment.amount));
+ if(corrections.length)b+=row('Valor com ajustes',money(sum(g,'transfer_amount')+sum(corrections,'amount')));
+ b+=g.map(x=>btn('Editar registro',adjustmentsSupported?'adjust':'correct',x.id)).join('')
+ }else if(cash&&status!=='confirmed'){b+=btn('Confirmar recebimento','confirm',ids,status!=='reported')}else if(!cash&&status==='pending'){b+=btn('Informar repasse','report',ids)}else if(!cash&&status==='reported'){b+='<p class="soft-note">Aguardando confirmação do motorista.</p>'}}else if(status!=='confirmed'){if(cash&&!admin){b+=btn('Efetuar pagamento','copy');if(status==='pending')b+=btn('Informar pagamento','report',ids)}if(cash&&admin)b+=btn('Confirmar recebimento','confirm',ids,status!=='reported');if(!cash&&admin&&status==='pending')b+=btn('Informar repasse','report',ids);if(!cash&&!admin&&status==='reported')b+=btn('Confirmar recebimento','confirm',ids)}if(admin&&owner&&!driverName)b+=g.map(x=>btn('Editar registro #'+x.booking_id.slice(0,8),'correct',x.id)).join('');if(admin&&driverName)b=b.replaceAll('class="back"','class="adm-geral-button"');return driverName?'<details class="adm-geral-card fin-record fin-transfer"><summary><span>'+esc(driverName(r.driver_id))+'</span><strong class="'+(status==='confirmed'?'fin-paid':'fin-pending')+'">'+esc(money(sum(g,'transfer_amount')))+'</strong><span>'+esc(bookingDate(r.service_date))+'</span></summary>'+b+'</details>':card((cash?'Repasse à empresa':'Repasse ao motorista')+' · '+bookingDate(r.service_date),b)}).join('')||'<p class="soft-note">Nenhum registro.</p>'}
 function companyEdit(edit){if(!settings)return '<p>Configurações indisponíveis.</p>';const fields=[['whatsapp_number','WhatsApp'],['email','E-mail'],['instagram_url','Instagram'],['website_url','Site'],['pix_key','Chave PIX'],['pix_holder_name','Titular'],['pix_bank_name','Banco'],['commission_percentage','Comissão (%)'],['driver_payment_deadline_days','Prazo (dias)'],['driver_payment_warning_days','Aviso (dias)']];return card('Dados da empresa',fields.map(([k,l])=>edit?'<label>'+l+'<input data-f314-field="'+k+'" value="'+esc(String(settings[k]??''))+'"></label>':row(l,settings[k])).join('')+(edit?btn('Salvar configurações','save'):btn('Copiar PIX','copy')))}
 const QRLocal=(()=>{const modules={"./QR8bitByte":function(module,exports,require){
 var QRMode = require('./QRMode');
@@ -1949,12 +2732,25 @@ window.tsCompanyPix={
  },
  showCode:data=>financeDialog('Escaneie no aplicativo do seu banco e informe o valor.',false,true,data)
 };
-function financeDialog(message,yesNo=false,qr=false,companyData=settings){return new Promise(resolve=>{const overlay=document.createElement('div');overlay.className='f314confirm f315dialog';const panel=document.createElement('div');panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');const heading=document.createElement('h3');heading.textContent=qr==='instagram'?'QR Code Instagram':qr?'QR Code PIX':'Transfer Sudeste';panel.append(heading);const text=document.createElement('p');text.textContent=message;panel.append(text);if(qr){const image=document.createElement('img');image.alt=qr==='instagram'?'QR Code Instagram':'QR Code PIX estático';image.src=qrData(qr==='instagram'?validWeb(companyData.instagram_url):pixPayload(companyData));panel.append(image)}const actions=document.createElement('div');(yesNo?['Não','Sim']:['OK']).forEach((label,i)=>{const b=document.createElement('button');b.type='button';b.className=yesNo&&i===0?'back':'primary';b.textContent=label;b.onclick=()=>{overlay.remove();resolve(!yesNo||i===1)};actions.append(b)});panel.append(actions);overlay.append(panel);document.body.append(overlay);actions.querySelector('button').focus()})}
+function financeDialog(message,yesNo=false,qr=false,companyData=settings,signal){return new Promise(resolve=>{if(signal?.aborted){resolve(false);return}const overlay=document.createElement('div');overlay.className='f314confirm f315dialog';const panel=document.createElement('div');panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');const heading=document.createElement('h3');heading.textContent=qr==='instagram'?'QR Code Instagram':qr?'QR Code PIX':'Transfer Sudeste';panel.setAttribute('aria-label',heading.textContent);panel.append(heading);const text=document.createElement('p');text.textContent=message;panel.append(text);if(qr){const image=document.createElement('img');image.alt=qr==='instagram'?'QR Code Instagram':'QR Code PIX estático';image.src=qrData(qr==='instagram'?validWeb(companyData.instagram_url):pixPayload(companyData));panel.append(image)}const cancel=()=>finish(false);const finish=answer=>{signal?.removeEventListener('abort',cancel);overlay.remove();resolve(answer)};signal?.addEventListener('abort',cancel,{once:true});const actions=document.createElement('div');(yesNo?['Não','Sim']:['OK']).forEach((label,i)=>{const b=document.createElement('button');b.type='button';b.className=yesNo&&i===0?'back':'primary';b.textContent=label;b.onclick=()=>finish(!yesNo||i===1);actions.append(b)});panel.append(actions);overlay.append(panel);document.body.append(overlay);actions.querySelector('button').focus()})}
 
 function openDriverFolds(host){
  return new Set([...host.querySelectorAll('details[open][data-driver-fold]')].map(details=>details.dataset.driverFold));
 }
-const ownerFinance=createOwnerFinance({rpc,esc,money,transfers});
+const transferAdjustmentRequests=new Map();
+const ownerFinance=createOwnerFinance({rpc,esc,money,transfers,confirmAction:(message,signal)=>financeDialog(message,true,false,undefined,signal)});
+tsFinanceReset=()=>{
+ seq++;
+ period='Hoje';
+ entries=[];
+ settings=null;
+ owner=false;
+ lastView='';
+ warned.clear();
+ transferAdjustmentRequests.clear();
+ ownerFinance.reset();
+ for(const id of ['ts314Admin','ts314Ganhos','ts314Empresa'])$(id)?.replaceChildren();
+};
 function render(view){
  if(view==='motoristaEmpresa'){
   const host=$('ts314Empresa');
@@ -1977,7 +2773,23 @@ function render(view){
 
 window.ts314Load=async(view)=>{const n=++seq;lastView=view;const host=$(view==='financeiro'?'ts314Admin':view==='motoristaEmpresa'?'ts314Empresa':'ts314Ganhos');host.textContent='Carregando…';try{const se=await current();if(!se)throw Error('Sessão expirada. Entre novamente.');const fetchEntries=async()=>{const all=[];for(let offset=0;;offset+=100){const page=await req('/rest/v1/driver_financial_entries?select=*&order=service_date.desc,id.asc&limit=100&offset='+offset,{headers:{Authorization:'Bearer '+se.access_token}});all.push(...page);if(page.length<100)return all;}};const [rows,c,o]=await Promise.all([fetchEntries(),rpc('ts_get_company_settings'),view==='financeiro'?rpc('is_owner'):false]);if(n!==seq||auth.session?.user?.id!==se.user.id)return;entries=rows;settings=c;owner=o===true;render(view)}catch(e){if(n===seq)host.textContent='Não foi possível carregar: '+messageError(e)}};
 function chooseTransfer(){return new Promise(resolve=>{const overlay=document.createElement('div');overlay.className='f314confirm';overlay.innerHTML='<div role="dialog" aria-modal="true" aria-label="Movimentações financeiras"><h3>Movimentações financeiras</h3><div><button type="button" class="primary">Confirmar recebimento</button><button type="button" class="primary">Informar pagamento</button></div><button type="button" class="back f314cancel">Cancelar</button></div>';document.body.append(overlay);const finish=v=>{overlay.remove();resolve(v)};overlay.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>finish(['confirm','report',null][i]));overlay.onclick=e=>{if(e.target===overlay)finish(null)};overlay.querySelector('button').focus()})}
-function askReceipt(){return new Promise(resolve=>{const overlay=document.createElement('div');overlay.className='f314confirm';overlay.innerHTML='<div role="dialog" aria-modal="true" aria-label="Confirmar recebimento?"><h3>Confirmar recebimento?</h3><div><button type="button" class="back">Não</button><button type="button" class="primary">Sim</button></div></div>';document.body.append(overlay);const buttons=overlay.querySelectorAll('button');buttons.forEach((b,i)=>b.onclick=()=>{overlay.remove();resolve(i===1)});buttons[0].focus()})}function toast(t,duration=2000){document.querySelectorAll('.f314toast').forEach(n=>n.remove());const el=document.createElement('div');el.className='f314toast';el.setAttribute('role','status');el.setAttribute('aria-live','polite');const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('fill','none');icon.setAttribute('stroke','currentColor');icon.setAttribute('stroke-width','2');icon.setAttribute('aria-hidden','true');const circle=document.createElementNS(icon.namespaceURI,'circle');circle.setAttribute('cx','12');circle.setAttribute('cy','12');circle.setAttribute('r','9');const path=document.createElementNS(icon.namespaceURI,'path');path.setAttribute('d','m8 12 3 3 5-6');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');icon.append(circle,path);const label=document.createElement('span');label.textContent=t;el.append(icon,label);document.body.append(el);setTimeout(()=>el.remove(),duration)}document.addEventListener('click',async e=>{const b=e.target.closest('[data-f314]');if(!b)return;const a=b.dataset.f314,ids=b.dataset.ids;try{if(a==='shareapp'||a==='appqr'){const url='https://transfersudeste-prog.github.io/transfer-sudeste-app/';if(a==='shareapp'){try{if(navigator.share){await navigator.share({title:'Transfer Sudeste',url});return}await navigator.clipboard.writeText(url);toast('Link copiado');}catch(error){if(error.name!=='AbortError')await financeDialog(url)}return}const overlay=document.createElement('div');overlay.className='f314confirm f315dialog';const panel=document.createElement('div');panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');const h=document.createElement('h3');h.textContent='QR Code do aplicativo';const img=document.createElement('img');img.src=qrData(url);img.alt='QR Code Transfer Sudeste';const close=document.createElement('button');close.className='primary';close.textContent='Fechar';close.onclick=()=>overlay.remove();panel.append(h,img,close);overlay.append(panel);document.body.append(overlay);close.focus();return}if(a==='period'){period=ids;render(lastView);return}if(a==='copy'){if(!settings?.pix_key)throw Error('Chave PIX indisponível');await navigator.clipboard.writeText(settings.pix_key);toast(lastView==='motoristaEmpresa'?'Copiado para a área de transferência':'PIX copiado',lastView==='motoristaEmpresa'?1500:2000);return}if(a==='qr'||a==='instagramqr'){const user=auth.session?.user?.id;const fresh=await rpc('ts_get_company_settings');if(!user||auth.session?.user?.id!==user)return;settings=fresh;render(lastView);if(a==='instagramqr'){if(!validWeb(settings.instagram_url))throw Error('Instagram indisponível.');await financeDialog('Escaneie com a câmera para acessar o Instagram da empresa.',false,'instagram')}else{pixPayload(settings);await financeDialog('Escaneie no aplicativo do seu banco e informe o valor.',false,true)}return}b.disabled=true;if(a==='choose'){const user=auth.session?.user?.id;const choice=await chooseTransfer();if(!choice||!user||auth.session?.user?.id!==user)return;const eligible=entries.filter(r=>choice==='confirm'?r.transfer_direction==='company_to_driver'&&r.transfer_status==='reported':r.transfer_direction==='driver_to_company'&&r.transfer_status==='pending');if(!eligible.length){await financeDialog(choice==='confirm'?'Nenhum recebimento disponível para confirmação. Aguarde a empresa informar o pagamento.':'Nenhum repasse disponível para informar.');return}const total=money(sum(eligible,'transfer_amount'));if(!await financeDialog((choice==='confirm'?'Confirmar recebimento de ':'Informar pagamento da comissão de ')+total+'?',true))return;if(auth.session?.user?.id!==user)return;await rpc('ts_financial_transfer_action',{p_entry_ids:eligible.map(r=>r.id),p_action:choice})}else if(a==='report'||a==='confirm'){if(!(a==='confirm'&&lastView==='motoristaGanhos'?await askReceipt():confirm(a==='report'?'Confirma que efetuou o pagamento?':'Confirma o recebimento?')))return;await rpc('ts_financial_transfer_action',{p_entry_ids:ids.split(','),p_action:a})}else if(a==='save'){const v={};document.querySelectorAll('[data-f314-field]').forEach(x=>v[x.dataset.f314Field]=x.value);await rpc('ts_owner_update_company_settings',{p_whatsapp_number:v.whatsapp_number,p_email:v.email,p_instagram_url:v.instagram_url,p_website_url:v.website_url,p_pix_key:v.pix_key,p_pix_holder_name:v.pix_holder_name,p_pix_bank_name:v.pix_bank_name,p_commission_percentage:Number(v.commission_percentage),p_deadline_days:Number(v.driver_payment_deadline_days),p_warning_days:Number(v.driver_payment_warning_days)})}else if(a==='correct'){const r=entries.find(x=>x.id===ids),reason=prompt('Motivo da correção');if(!reason?.trim())return;const reset=r.transfer_status==='confirmed'&&confirm('Reverter confirmação?');let gross=null,pct=null,due=null;if(r.transfer_status==='pending'){gross=prompt('Valor bruto',r.gross_amount);if(gross===null)return;pct=prompt('Comissão (%)',r.commission_percentage);if(pct===null)return;if(r.due_date){due=prompt('Vencimento AAAA-MM-DD',r.due_date);if(due===null)return}}await rpc('ts_owner_correct_financial_entry',{p_entry_id:ids,p_reason:reason,p_gross_amount:gross===null?null:Number(gross),p_commission_percentage:pct===null?null:Number(pct),p_due_date:due,p_reset_confirmation:reset})}await window.ts314Load(lastView);toast('Registro atualizado')}catch(err){await financeDialog(messageError(err))}finally{b.disabled=false}});
+function askReceipt(){return new Promise(resolve=>{const overlay=document.createElement('div');overlay.className='f314confirm';overlay.innerHTML='<div role="dialog" aria-modal="true" aria-label="Confirmar recebimento?"><h3>Confirmar recebimento?</h3><div><button type="button" class="back">Não</button><button type="button" class="primary">Sim</button></div></div>';document.body.append(overlay);const buttons=overlay.querySelectorAll('button');buttons.forEach((b,i)=>b.onclick=()=>{overlay.remove();resolve(i===1)});buttons[0].focus()})}function toast(t,duration=2000){document.querySelectorAll('.f314toast').forEach(n=>n.remove());const el=document.createElement('div');el.className='f314toast';el.setAttribute('role','status');el.setAttribute('aria-live','polite');const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('fill','none');icon.setAttribute('stroke','currentColor');icon.setAttribute('stroke-width','2');icon.setAttribute('aria-hidden','true');const circle=document.createElementNS(icon.namespaceURI,'circle');circle.setAttribute('cx','12');circle.setAttribute('cy','12');circle.setAttribute('r','9');const path=document.createElementNS(icon.namespaceURI,'path');path.setAttribute('d','m8 12 3 3 5-6');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');icon.append(circle,path);const label=document.createElement('span');label.textContent=t;el.append(icon,label);document.body.append(el);setTimeout(()=>el.remove(),duration)}document.addEventListener('click',async e=>{const b=e.target.closest('[data-f314]');if(!b)return;const a=b.dataset.f314,ids=b.dataset.ids;try{if(a==='shareapp'||a==='appqr'){const url='https://transfersudeste-prog.github.io/transfer-sudeste-app/';if(a==='shareapp'){try{if(navigator.share){await navigator.share({title:'Transfer Sudeste',url});return}await navigator.clipboard.writeText(url);toast('Link copiado');}catch(error){if(error.name!=='AbortError')await financeDialog(url)}return}const overlay=document.createElement('div');overlay.className='f314confirm f315dialog';const panel=document.createElement('div');panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');const h=document.createElement('h3');h.textContent='QR Code do aplicativo';const img=document.createElement('img');img.src=qrData(url);img.alt='QR Code Transfer Sudeste';const close=document.createElement('button');close.className='primary';close.textContent='Fechar';close.onclick=()=>overlay.remove();panel.append(h,img,close);overlay.append(panel);document.body.append(overlay);close.focus();return}if(a==='period'){period=ids;render(lastView);return}if(a==='copy'){if(!settings?.pix_key)throw Error('Chave PIX indisponível');await navigator.clipboard.writeText(settings.pix_key);toast(lastView==='motoristaEmpresa'?'Copiado para a área de transferência':'PIX copiado',lastView==='motoristaEmpresa'?1500:2000);return}if(a==='qr'||a==='instagramqr'){const user=auth.session?.user?.id;const fresh=await rpc('ts_get_company_settings');if(!user||auth.session?.user?.id!==user)return;settings=fresh;render(lastView);if(a==='instagramqr'){if(!validWeb(settings.instagram_url))throw Error('Instagram indisponível.');await financeDialog('Escaneie com a câmera para acessar o Instagram da empresa.',false,'instagram')}else{pixPayload(settings);await financeDialog('Escaneie no aplicativo do seu banco e informe o valor.',false,true)}return}b.disabled=true;if(a==='choose'){const user=auth.session?.user?.id;const choice=await chooseTransfer();if(!choice||!user||auth.session?.user?.id!==user)return;const eligible=entries.filter(r=>choice==='confirm'?r.transfer_direction==='company_to_driver'&&r.transfer_status==='reported':r.transfer_direction==='driver_to_company'&&r.transfer_status==='pending');if(!eligible.length){await financeDialog(choice==='confirm'?'Nenhum recebimento disponível para confirmação. Aguarde a empresa informar o pagamento.':'Nenhum repasse disponível para informar.');return}const total=money(sum(eligible,'transfer_amount'));if(!await financeDialog((choice==='confirm'?'Confirmar recebimento de ':'Informar pagamento da comissão de ')+total+'?',true))return;if(auth.session?.user?.id!==user)return;await rpc('ts_financial_transfer_action',{p_entry_ids:eligible.map(r=>r.id),p_action:choice})}else if(a==='report'||a==='confirm'){const user=auth.session?.user?.id;if(!user||!(a==='confirm'&&lastView==='motoristaGanhos'?await askReceipt():confirm(a==='report'?'Confirma que efetuou o pagamento?':'Confirma o recebimento?'))||auth.session?.user?.id!==user)return;await rpc('ts_financial_transfer_action',{p_entry_ids:ids.split(','),p_action:a})}else if(a==='save'){const v={};document.querySelectorAll('[data-f314-field]').forEach(x=>v[x.dataset.f314Field]=x.value);await rpc('ts_owner_update_company_settings',{p_whatsapp_number:v.whatsapp_number,p_email:v.email,p_instagram_url:v.instagram_url,p_website_url:v.website_url,p_pix_key:v.pix_key,p_pix_holder_name:v.pix_holder_name,p_pix_bank_name:v.pix_bank_name,p_commission_percentage:Number(v.commission_percentage),p_deadline_days:Number(v.driver_payment_deadline_days),p_warning_days:Number(v.driver_payment_warning_days)})}else if(a==='adjust'){
+ const user=auth.session?.user?.id;
+ const reason=prompt('Justificativa do ajuste financeiro')?.trim();if(!user||!reason)return;
+ const entered=prompt('Valor do ajuste em reais. Use sinal negativo para reduzir o valor.');
+ if(entered===null)return;
+ const amount=entered.trim().replace(',','.');
+ if(!/^[+-]?\d+(?:\.\d{1,2})?$/.test(amount)||Number(amount)===0)throw Error('Informe um valor válido para o ajuste.');
+ const payload={p_entry_id:ids,p_amount:Number(amount).toFixed(2),p_reason:reason};
+ if(!await financeDialog('Registrar ajuste de '+money(amount)+'?',true)||auth.session?.user?.id!==user)return;
+ const key=JSON.stringify(payload);
+ const requestId=transferAdjustmentRequests.get(key)||crypto.randomUUID();
+ transferAdjustmentRequests.set(key,requestId);
+ await rpc('ts_owner_record_transfer_adjustment',{p_request_id:requestId,...payload});
+ if(auth.session?.user?.id!==user)return;
+ transferAdjustmentRequests.delete(key);
+ await ownerFinance.refresh();toast('Ajuste registrado');return;
+ }else if(a==='correct'){const r=entries.find(x=>x.id===ids),reason=prompt('Motivo da correção');if(!reason?.trim())return;const reset=r.transfer_status==='confirmed'&&confirm('Reverter confirmação?');let gross=null,pct=null,due=null;if(r.transfer_status==='pending'){gross=prompt('Valor bruto',r.gross_amount);if(gross===null)return;pct=prompt('Comissão (%)',r.commission_percentage);if(pct===null)return;if(r.due_date){due=prompt('Vencimento AAAA-MM-DD',r.due_date);if(due===null)return}}await rpc('ts_owner_correct_financial_entry',{p_entry_id:ids,p_reason:reason,p_gross_amount:gross===null?null:Number(gross),p_commission_percentage:pct===null?null:Number(pct),p_due_date:due,p_reset_confirmation:reset})}await window.ts314Load(lastView);toast('Registro atualizado')}catch(err){await financeDialog(messageError(err))}finally{b.disabled=false}});
 const driverNoticeBell=$('driverNoticeBell'),driverNoticeDialog=$('driverNoticeDialog'),driverNoticeItems=$('driverNoticeItems'),driverNoticeCount=$('driverNoticeCount'),driverNoticeStatus=$('driverNoticeStatus');
 let noticeUid=null,noticeBusy=false,noticeRows=[],noticeSeen=new Set();
 function noticeRender(){
@@ -1994,11 +2806,31 @@ async function refreshDriverNotices(){
  if(uid!==noticeUid){noticeUid=uid;noticeRows=[];noticeSeen=new Set();driverNoticeStatus.textContent='';if(driverNoticeDialog.open)driverNoticeDialog.close();try{if(uid)noticeSeen=new Set(JSON.parse(localStorage.getItem('ts-driver-notice-seen:'+uid)||'[]'))}catch{}noticeRender()}
  if(!uid||noticeBusy||document.hidden)return;
  noticeBusy=true;
- try{const se=await current();if(!se||se.user.id!==uid)return;const rows=[];for(let offset=0;;offset+=100){const page=await req('/rest/v1/driver_financial_entries?select=id,booking_id,transfer_amount,transfer_direction,transfer_status,reported_at,confirmed_at,confirmed_by&driver_id=eq.'+encodeURIComponent(uid)+'&or=(and(transfer_direction.eq.company_to_driver,transfer_status.eq.reported),and(transfer_direction.eq.driver_to_company,transfer_status.eq.confirmed))&order=id.asc&limit=100&offset='+offset,{headers:{Authorization:'Bearer '+se.access_token}});if(!Array.isArray(page))throw Error('Resposta inválida');rows.push(...page);if(page.length<100)break;}
- if(noticeUid!==uid||auth.session?.user?.id!==uid||driver.role!=='approved')return;
- noticeRows=rows.filter(r=>r.transfer_direction==='company_to_driver'||(r.confirmed_at&&r.confirmed_by&&r.confirmed_by!==uid)).map(r=>({...r,key:r.id+':'+r.transfer_status+':'+(r.confirmed_at||r.reported_at||''),title:r.transfer_direction==='company_to_driver'?'Confirmar recebimento':'Informar pagamento',message:r.transfer_direction==='company_to_driver'?'A empresa informou o pagamento de um repasse. Confirme o recebimento em Ganhos.':'A empresa confirmou o recebimento da comissão referente à sua reserva.'})).sort((a,b)=>String(b.confirmed_at||b.reported_at||'').localeCompare(String(a.confirmed_at||a.reported_at||'')));
- driverNoticeStatus.textContent='';if(driverNoticeDialog.open)noticeRead();else noticeRender();
- }catch{if(noticeUid===uid){driverNoticeStatus.textContent='Não foi possível consultar as notificações. Tente novamente.';noticeRender()}}finally{noticeBusy=false}
+ const sameAccount=()=>noticeUid===uid&&auth.session?.user?.id===uid&&driver.role==='approved';
+ try{
+  const session=await current();
+  if(!sameAccount()||session?.user?.id!==uid)return;
+  const items=new Map();
+  for(let offset=0;;offset+=100){
+   const page=await req('/rest/v1/rpc/ts_driver_financial_notices',{
+    method:'POST', headers:{Authorization:'Bearer '+session.access_token},body:JSON.stringify({p_offset:offset})
+   });
+   if(!sameAccount())return;
+   if(!Array.isArray(page))throw Error('Resposta inválida');
+   for(const row of page){
+    const key=row.id+':'+row.transfer_status+':'+(row.confirmed_at||row.reported_at||'');
+    const transfer=row.transfer_direction==='company_to_driver';
+    items.set(key,{...row,key,title:transfer?'Confirmar recebimento':'Comissão recebida',message:transfer?
+     'A empresa informou o pagamento de um repasse. Confirme o recebimento em Ganhos.':
+     'A empresa confirmou o recebimento da comissão referente à sua reserva.'});
+   }
+   if(page.length<100)break;
+  }
+  noticeRows=[...items.values()].sort((a,b)=>String(b.confirmed_at||b.reported_at||'').localeCompare(String(a.confirmed_at||a.reported_at||'')));
+  driverNoticeStatus.textContent='';if(driverNoticeDialog.open)noticeRead();else noticeRender();
+ }catch{
+  if(sameAccount()){driverNoticeStatus.textContent='Não foi possível consultar as notificações. Tente novamente.';noticeRender()}
+ }finally{noticeBusy=false}
 }
 driverNoticeBell.onclick=()=>{if(driver.role!=='approved')return;driverNoticeStatus.textContent='';noticeRead();driverNoticeDialog.showModal();void refreshDriverNotices()};
 $('driverNoticeClose').onclick=()=>driverNoticeDialog.close();
