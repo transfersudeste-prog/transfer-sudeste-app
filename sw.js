@@ -1,7 +1,7 @@
 // Run tools/update-service-worker.py after changing the application shell or its static resources.
-const VERSION = '31-15-r17';
+const VERSION = '31-15-r18';
 // BEGIN GENERATED ASSETS
-const REVISION = 'd856a53381072333';
+const REVISION = '12715ad9592a84bc';
 const ASSETS = {
   "src/modules/admin/owner-live-offers.js": "c07578a17afde361c14baf0580f9fc6d091a43fd665968adca27576461868679",
   "assets/images/splash.webp": "58c1af187e8957e927aafbac1526d4b93305c23f8a152119b998fd7b5336acf2",
@@ -82,8 +82,9 @@ const ASSETS = {
   "motorista/apple-touch-icon.png": "02f2b433898beaa6a2b66b9f659de6a124d2e5348a00e420246c9c74a1fdee13",
   "motorista/icon-192.png": "3ab9548f0d0a09cae7be8ef3ae6566e543a9d941b718a424c4b0487f8a1a8d44",
   "motorista/icon-512.png": "c274885f4f47c9c257b54b31b2f90ceb9ce14dff3cce3a997fc668396cc30369",
-  "motorista/index.html": "3925d11813dea31d05c49d066bce3ad9eafec265e86b3ea2040e02c8eec30621",
-  "motorista/manifest.webmanifest": "716e9930cbd7ca7610de5eb69d9590897deda236387146472d35a1fa6bfbbac1"
+  "motorista/index.html": "fca600908f809a8c1c760be2aa329f7e6578d1b0ce2ed51ae4d7abcb2a0fba70",
+  "motorista/manifest.webmanifest": "716e9930cbd7ca7610de5eb69d9590897deda236387146472d35a1fa6bfbbac1",
+  "src/core/pwa/driver-start-r18.js": "e0567200acd4e59690fbda76aef228fde0c0a8fde7736760f94ce51bb8444645"
 };
 // END GENERATED ASSETS
 
