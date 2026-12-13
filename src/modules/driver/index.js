@@ -12,9 +12,9 @@ async function driverIsExclusive(token){
 }
 async function driverNeedsPasswordChange(session){
  const headers={Authorization:'Bearer '+session.access_token};
- const rows=await req('/rest/v1/profiles?select=must_change_password&id=eq.'+encodeURIComponent(session.user.id),{headers});
- if(!Array.isArray(rows)||rows.length!==1)throw Error('Não foi possível verificar o primeiro acesso.');
- if(!rows[0].must_change_password)return false;
+ const mustChange=await req('/rest/v1/rpc/ts_driver_legacy_password_required',{method:'POST',headers,body:'{}'});
+ if(typeof mustChange!=='boolean')throw Error('Não foi possível verificar o primeiro acesso.');
+ if(!mustChange)return false;
  const user=await req('/auth/v1/user',{headers});
  if(user?.id!==session.user.id)throw Error('Não foi possível verificar o primeiro acesso.');
  return !user.user_metadata?.driver_password_changed;

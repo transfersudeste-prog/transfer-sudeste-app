@@ -1,7 +1,7 @@
 // Run tools/update-service-worker.py after changing the application shell or its static resources.
 const VERSION = '31-15-r16';
 // BEGIN GENERATED ASSETS
-const REVISION = '825b05fcb593cfaa';
+const REVISION = '8cecc180cbfd1ce1';
 const ASSETS = {
   "src/modules/admin/owner-live-offers.js": "c07578a17afde361c14baf0580f9fc6d091a43fd665968adca27576461868679",
   "assets/images/splash.webp": "58c1af187e8957e927aafbac1526d4b93305c23f8a152119b998fd7b5336acf2",
@@ -68,7 +68,7 @@ const ASSETS = {
   "src/modules/client/index.js": "4e72caea3dc86a3538fcdddc294ea5dd5d9ce22179ed09cbf3b17022f2937945",
   "src/modules/client/tracking-eligibility.js": "d0d848a4a319ddb51d59d2713e319ef5b55583f09e5ff3645b15b6797e7659e6",
   "src/modules/driver/dashboard.js": "903bcf10bacb375d36156e7771710aa31b2cbee143b58f77fc0cd58369fbb22c",
-  "src/modules/driver/index.js": "1dcd89589bd2620f99e3e8f662dc7b37f0d1ddd6095999b5cc776b83cb07d633",
+  "src/modules/driver/index.js": "daa557f8a242f35e1ab86dca29d5560cd81958cd5449cfdb40701e0344e4f5c2",
   "src/shared/components/account-profile.js": "a21156184e88e1a33f4d1911fb8dc8e7354715ff5ae915ec6f8e9ace6e2cf48b",
   "src/shared/components/dialog-dismiss.js": "6cfc21454dfb0a3c2fb59fb42c72044ae60446c137734db04f4636f8069e47aa",
   "src/shared/components/interface-icons.js": "6622e19945b5d3b73f1c85a63fb9025884bcde0684dab6e39ff6717161fc1c72",
