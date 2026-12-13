@@ -9,7 +9,7 @@ import {loadPhoneLibrary} from '../../core/services/phone-library.js';
 import {validParty,SOURCES,clientSearchPath} from './owner-dispatch-party.js';
 import {validateBoarding} from './owner-dispatch-boarding.js';
 import {validateRoute, calculateRoute} from './owner-dispatch-route.js';
-import {createDispatchDraft, DISPATCH_STEPS} from './owner-dispatch-draft.js';
+import {createDispatchDraft, DISPATCH_STEPS, hasDispatchInput} from './owner-dispatch-draft.js';
 
 // Confirmação administrativa pela RPC homologada.
 export function installOwnerDispatch({isOwner,searchClients,loadCategories,loadCommission,loadPaymentMethods,loadAssignmentDrivers,confirmDispatch}) {
@@ -221,6 +221,7 @@ export function installOwnerDispatch({isOwner,searchClients,loadCategories,loadC
   return {
     setRoute(section){searchAbort?.abort();revision++;root.hidden=section!=='despacho'||!isOwner();if(!root.hidden)render();},
     reset(){searchAbort?.abort();revision++;draft.reset();attempt=createConfirmationAttempt({send:confirmDispatch});submitted=null;receipt=null;rejection=null;root.hidden=true;root.replaceChildren();},
-    snapshot:()=>draft.snapshot()
+    snapshot:()=>draft.snapshot(),
+    hasUnsaved:()=>!receipt && hasDispatchInput(draft.snapshot())
   };
 }

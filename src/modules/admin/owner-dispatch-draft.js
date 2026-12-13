@@ -28,3 +28,13 @@ export function createDispatchDraft() {
     reset() { step = 0; editing = false; data.forEach((_, i) => {data[i] = {};}); return snapshot(); }
   };
 }
+
+// Ignore the automatically selected service and empty route defaults.
+export function hasDispatchInput(snapshot) {
+  const data = snapshot?.data;
+  if (!Array.isArray(data)) return false;
+  const route = data[1] || {};
+  return ['date','time','origin','destination'].some(key => String(route[key] ?? '').trim() !== '') ||
+    (route.stops || []).some(stop => String(stop.address ?? '').trim() !== '') ||
+    data.slice(2).some(fields => Object.keys(fields || {}).length > 0);
+}

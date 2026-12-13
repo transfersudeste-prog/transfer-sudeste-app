@@ -7,6 +7,7 @@ const routes = {
   admGeralFinanceiro: {view: 'financeiro', section: 'financeiro'},
   admGeralMais: {view: 'admGeralMais', section: 'mais'},
   admGeralMotoristas: {view: 'administracao', section: 'motoristas', tab: 'drivers', parent: 'admGeralMais'},
+  admGeralAvaliacoes: {view: 'admGeralAvaliacoes', section: 'avaliacoes', parent: 'admGeralMotoristas'},
   admGeralParametros: {view: 'admGeralParametros', section: 'parametros', parent: 'admGeralMais'},
   admGeralTermsRules: {view: 'admGeralTermsRules', section: 'termsrules', parent: 'admGeralParametros'},
   admGeralPermissionRules: {view: 'admGeralPermissionRules', section: 'permissionrules', parent: 'admGeralParametros'},
@@ -27,7 +28,7 @@ const tabRoutes = {
   overview: 'admGeralInicio', reservations: 'admGeralReservas', drivers: 'admGeralMotoristas', finance: 'admGeralValores'
 };
 
-export function installOwnerNavigation({isOwner, selectManagementTab, hasPendingAssignment, onRouteChange, onReset = ()=>{}, ownerDispatchSnapshot = ()=>null}) {
+export function installOwnerNavigation({isOwner, selectManagementTab, hasPendingAssignment, onRouteChange, onReset = ()=>{}, ownerDispatchHasUnsaved = ()=>false}) {
   const previousNavigate = window.tsNavigate;
   const root = document.documentElement;
   const navigation = document.getElementById('admGeralNav');
@@ -35,13 +36,11 @@ export function installOwnerNavigation({isOwner, selectManagementTab, hasPending
   const leaveText = document.getElementById('admGeralLeaveText');
   const back = document.getElementById('admGeralBack');
   const dashboard = document.getElementById('administracao');
-  const dispatch = document.getElementById('wizardCard');
   const settingsTitle = document.getElementById('admGeralSettingsTitle');
   const financeLinks = document.getElementById('admGeralFinanceLinks');
   installOwnerViewport(navigation);
   const routeButtons = navigation.querySelectorAll('[data-adm-geral-route]');
   let currentRoute = null;
-  let dispatchBaseline = null;
   let pendingNavigation = null;
 
   function cancelPendingNavigation() {
@@ -50,14 +49,10 @@ export function installOwnerNavigation({isOwner, selectManagementTab, hasPending
     pending?.cancel();
   }
 
-  function dispatchDraft() {
-    return JSON.stringify([ownerDispatchSnapshot(), ...[...dispatch.querySelectorAll('input, textarea, select')].map(field =>
-      field.type === 'radio' || field.type === 'checkbox' ? field.checked : field.value)]);
-  }
 
   function updateSelection(routeId) {
     const route = routes[routeId];
-    const selected = route?.parent === 'admGeralParametros' ? 'admGeralMais' : route?.parent || routeId;
+    const selected = ['admGeralParametros','admGeralMotoristas'].includes(route?.parent) ? 'admGeralMais' : route?.parent || routeId;
     for (const button of routeButtons) {
       if (button.dataset.admGeralRoute === selected) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
@@ -77,7 +72,6 @@ export function installOwnerNavigation({isOwner, selectManagementTab, hasPending
     const hadOwnerView = Boolean(root.dataset.admGeralLayout);
     if (currentRoute) selectManagementTab('overview');
     currentRoute = null;
-    dispatchBaseline = null;
     cancelPendingNavigation();
     if (actions.open) actions.close();
     clearLayout();
@@ -106,7 +100,6 @@ export function installOwnerNavigation({isOwner, selectManagementTab, hasPending
     else if (previousRoute !== routeId) window.scrollTo(0, 0);
     updateSelection(routeId);
     onRouteChange(route.section);
-    if (routeId === 'admGeralDespacho' && dispatchBaseline === null) dispatchBaseline = dispatchDraft();
     if (previousRoute !== routeId || currentView !== route.view) {
       const heading = route.section === 'inicio' ? document.getElementById('admOpsTitle') :
         route.section === 'configuracoes' ? settingsTitle :
@@ -121,7 +114,7 @@ export function installOwnerNavigation({isOwner, selectManagementTab, hasPending
   function navigate(id, onComplete = () => {}) {
     if (!isOwner()) {
       if (!navigation.hidden) reset();
-      if (Object.hasOwn(routes, id)) return;
+      if (Object.hasOwn(routes, id) && id !== 'admGeralAvaliacoes') return;
       return previousNavigate(id);
     }
 
@@ -139,7 +132,7 @@ export function installOwnerNavigation({isOwner, selectManagementTab, hasPending
       onComplete(true);
     };
     const leavingDispatchWithDraft = from === 'home' && route?.view !== 'home' &&
-      dispatchBaseline !== null && dispatchDraft() !== dispatchBaseline;
+      ownerDispatchHasUnsaved();
     const leavingUnsavedAssignment = from === 'administracao' && current?.section === 'reservas' &&
       route?.section !== 'reservas' && hasPendingAssignment();
     const leavingUnsavedSettings = (current?.section === 'configuracoes' || current?.section === 'financeiro') &&
@@ -187,7 +180,7 @@ export function installOwnerNavigation({isOwner, selectManagementTab, hasPending
       if (!isOwner()) return Promise.resolve(false);
       return new Promise(resolve => navigate('admGeralReservas', resolve));
     },
-    markDispatchSaved() { if (isOwner()) dispatchBaseline = dispatchDraft(); },
+    markDispatchSaved() { /* Owner dispatch tracks its own confirmed receipt. */ },
     openManagementTab(tab) {
       if (!isOwner() || !Object.hasOwn(tabRoutes, tab)) return false;
       navigate(tabRoutes[tab]);

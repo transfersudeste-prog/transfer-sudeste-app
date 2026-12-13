@@ -677,8 +677,18 @@ async function driverOpenInvite(){
  }
 }
 let driverAdminGeneration=0;
-let driverAdminRows=[],driverAdminFilter='pending',driverSelected=null,driverReviewPending=null;
+let driverAdminRows=[],driverAdminPhotos=new Map(),driverAdminFilter='pending',driverSelected=null,driverReviewPending=null;
 const driverStatusLabel=s=>({pending:'Pendente de aprovação',approved:'Aprovado',rejected:'Rejeitado',disabled:'Desativado'}[s]||s||'Não informado');
+function driverCardAvatar(d){
+ const url=driverAdminPhotos.get(d.user_id)||d.profile_photo_url;
+ return `${interfaceIcon('user')}${typeof url==='string'&&/^https:\/\//i.test(url)?`<img src="${esc(url)}" alt="" loading="lazy" data-driver-card-photo>`:''}`;
+}
+function attachDriverCardPhotoErrors(target){
+ target.querySelectorAll('[data-driver-card-photo]').forEach(img=>{
+  img.addEventListener('error',()=>img.remove(),{once:true});
+  if(img.complete&&!img.naturalWidth)img.remove();
+ });
+}
 function driverAdminRender(){
  const rows=driverAdminRows.filter(d=>driverAdminFilter==='all'||d.approval_status===driverAdminFilter);
  $('driverPendingCount').textContent=driverAdminRows.filter(d=>d.approval_status==='pending').length;
@@ -686,12 +696,12 @@ function driverAdminRender(){
  document.querySelectorAll('[data-driver-filter]').forEach(b=>{const on=b.dataset.driverFilter===driverAdminFilter;b.classList.toggle('selected',on);b.setAttribute('aria-selected',String(on))});
  $('driverAllCount').textContent=driverAdminRows.length;
  $('driverListCaption').textContent=rows.length+' '+(driverAdminFilter==='pending'?'cadastro(s) aguardando aprovação':driverAdminFilter==='approved'?'motorista(s) aprovado(s)':'motorista(s) cadastrado(s)');
- $('driverAdminApps').innerHTML=rows.length?rows.map(d=>`<details class="driver-application"><summary><span class="driver-avatar">${interfaceIcon('user')}</span><span class="driver-card-name"><strong>${esc(d.full_name||'Motorista')}</strong><small>${esc([d.vehicle_make,d.vehicle_model,d.vehicle_color].filter(Boolean).join(' · ')||'Veículo não informado')}</small></span><span class="driver-chevron">${interfaceIcon('down')}</span><span class="driver-plate">${esc(d.vehicle_plate||'Placa não informada')}</span><span class="driver-state" data-state="${esc(d.approval_status)}">● ${esc(d.approval_status==='pending'?'Em análise':driverStatusLabel(d.approval_status))}</span></summary><div class="driver-expanded"><p>${interfaceIcon('transfer')} ${esc([d.vehicle_make,d.vehicle_model,d.vehicle_color].filter(Boolean).join(' · ')||'Veículo não informado')}</p><p>${interfaceIcon('phone')} ${esc(d.whatsapp||'WhatsApp não informado')}</p>${d.email?`<p>${interfaceIcon('mail')} ${esc(d.email)}</p>`:''}<button type="button" class="back driver-full" data-driver-open="${esc(d.user_id)}">Ver ficha completa</button>${d.approval_status==='pending'?`<div class="driver-card-actions"><button type="button" class="back driver-reject" data-driver-review="${esc(d.user_id)}" data-approve="false">Rejeitar</button><button type="button" class="primary" data-driver-review="${esc(d.user_id)}" data-approve="true">Aprovar</button></div>`:''}</div></details>`).join(''):'<p class="soft-note">Nenhum motorista nesta categoria.</p>';
-
+ $('driverAdminApps').innerHTML=rows.length?rows.map(d=>`<details class="driver-application"><summary><span class="driver-avatar" data-driver-avatar="${esc(d.user_id)}">${driverCardAvatar(d)}</span><span class="driver-card-name"><strong>${esc(d.full_name||'Motorista')}</strong><small>${esc([d.vehicle_make,d.vehicle_model,d.vehicle_color].filter(Boolean).join(' · ')||'Veículo não informado')}</small></span><span class="driver-chevron">${interfaceIcon('down')}</span><span class="driver-plate">${esc(d.vehicle_plate||'Placa não informada')}</span><span class="driver-state" data-state="${esc(d.approval_status)}">● ${esc(d.approval_status==='pending'?'Em análise':driverStatusLabel(d.approval_status))}</span></summary><div class="driver-expanded"><p>${interfaceIcon('transfer')} ${esc([d.vehicle_make,d.vehicle_model,d.vehicle_color].filter(Boolean).join(' · ')||'Veículo não informado')}</p><p>${interfaceIcon('phone')} ${esc(d.whatsapp||'WhatsApp não informado')}</p>${d.email?`<p>${interfaceIcon('mail')} ${esc(d.email)}</p>`:''}<button type="button" class="back driver-full" data-driver-open="${esc(d.user_id)}">Ver ficha completa</button>${d.approval_status==='pending'?`<div class="driver-card-actions"><button type="button" class="back driver-reject" data-driver-review="${esc(d.user_id)}" data-approve="false">Rejeitar</button><button type="button" class="primary" data-driver-review="${esc(d.user_id)}" data-approve="true">Aprovar</button></div>`:''}</div></details>`).join(''):'<p class="soft-note">Nenhum motorista nesta categoria.</p>';
+ attachDriverCardPhotoErrors($('driverAdminApps'));
 }
 function resetDriverAdministration(){
  ++driverAdminGeneration;
- driverAdminRows=[];
+ driverAdminRows=[];driverAdminPhotos.clear();
  driverSelected=null;
  driverConfirmClose();
  $('driverDetailModal').classList.add('hidden');
@@ -714,8 +724,26 @@ async function driverAdminLoad(){
   });
   if(!stillCurrent())return false;
   if(!Array.isArray(rows))throw Error('Resposta inválida.');
-  driverAdminRows=rows;
+  driverAdminRows=rows;driverAdminPhotos.clear();
   driverAdminRender();
+  // Reuse the authorized detail endpoint; no new storage permissions or public URLs.
+  const missing=rows.filter(d=>d.user_id&&!/^https:\/\//i.test(d.profile_photo_url||''));
+  let cursor=0;
+  const worker=async()=>{while(stillCurrent()&&cursor<missing.length){
+   const d=missing[cursor++];
+   try{
+    const v=await req('/rest/v1/rpc/admin_get_driver_application',{
+     method:'POST',headers:{Authorization:'Bearer '+session.access_token},body:JSON.stringify({p_user_id:d.user_id})
+    });
+    if(!stillCurrent())return;
+    if(typeof v?.profile_photo_url==='string'&&/^https:\/\//i.test(v.profile_photo_url)){
+     driverAdminPhotos.set(d.user_id,v.profile_photo_url);
+     const tile=[...target.querySelectorAll('[data-driver-avatar]')].find(el=>el.dataset.driverAvatar===d.user_id);
+     if(tile){tile.innerHTML=driverCardAvatar(d);attachDriverCardPhotoErrors(tile);}
+    }
+   }catch(error){if(stillCurrent())console.warn('Foto do motorista indisponível:',error?.code||error?.status||'consulta');}
+  }};
+  void Promise.all(Array.from({length:Math.min(4,missing.length)},worker));
   return true;
  }catch(error){
   if(stillCurrent())target.textContent='Não foi possível consultar cadastros: '+messageError(error);
@@ -844,7 +872,7 @@ try { ownerDispatch=dispatchModule?.installOwnerDispatch({isOwner:()=>admin.isOw
 }}); } catch(error) { console.error('Despacho manual',error); }
 if(!ownerDispatch){
  const notice=document.createElement('p'); notice.id='ownerDispatchUnavailable'; notice.className='card'; notice.hidden=true; notice.textContent='Despacho manual indisponível. Atualize o aplicativo e tente novamente.'; $('wizardCard').before(notice);
- ownerDispatch={setRoute(section){notice.hidden=section!=='despacho'||!admin.isOwner;},reset(){notice.hidden=true;},snapshot(){return null;}};
+ ownerDispatch={setRoute(section){notice.hidden=section!=='despacho'||!admin.isOwner;},reset(){notice.hidden=true;},snapshot(){return null;},hasUnsaved(){return false;}};
 }
 function parameterScrollTop(){document.activeElement?.blur();window.scrollTo({top:0,behavior:"instant"});requestAnimationFrame(()=>window.scrollTo({top:0,behavior:"instant"}));}
 let categoryRows=[], categoryEditing=null, categoryGeneration=0;
@@ -1206,9 +1234,9 @@ termsRulesForm.onsubmit=e=>{e.preventDefault();if(!admin.isOwner)return;termsRul
 const admGeral=installOwnerNavigation({
  isOwner:()=>admin.isOwner,
  selectManagementTab,
- onRouteChange:section=>{if(section==='reservas'&&admin.isOwner){admin.render();ts312Dirty=true;}if(section==='termsrules')loadTermsRules();if(!section)termsRulesDraft=null;if(section==='permissionrules')loadPermissionRules();if(!section)permissionRulesDraft=null;if(section==='notificationrules')loadNotificationRules();if(!section)notificationRulesDraft=null;if(section==='paymentrules')loadPaymentRules();else paymentEditor=null;if(section==='driverrules')loadDriverRules();if(!section)driverRulesDraft=null;if(section==='dispatchrules')loadDispatchRules();else dispatchRulesGeneration++;if(section==='bookingrules')loadBookingRules();else bookingRulesGeneration++;if(section==='taxas')loadFees();else closeFee();if(section==='tarifas')loadTariffs();else closeTariff();operations.setRoute(section);ownerDispatch.setRoute(section);if(section==='categorias'){$('categoryCancel').click();loadCategories();}else{categoryGeneration++;categoryEditing=null;}},
+ onRouteChange:section=>{if(section==='avaliacoes')void ts315.adminRatings();if(section==='motoristas'&&!driverAdminRows.length)void driverAdminLoad();if(section==='reservas'&&admin.isOwner){admin.render();ts312Dirty=true;}if(section==='termsrules')loadTermsRules();if(!section)termsRulesDraft=null;if(section==='permissionrules')loadPermissionRules();if(!section)permissionRulesDraft=null;if(section==='notificationrules')loadNotificationRules();if(!section)notificationRulesDraft=null;if(section==='paymentrules')loadPaymentRules();else paymentEditor=null;if(section==='driverrules')loadDriverRules();if(!section)driverRulesDraft=null;if(section==='dispatchrules')loadDispatchRules();else dispatchRulesGeneration++;if(section==='bookingrules')loadBookingRules();else bookingRulesGeneration++;if(section==='taxas')loadFees();else closeFee();if(section==='tarifas')loadTariffs();else closeTariff();operations.setRoute(section);ownerDispatch.setRoute(section);if(section==='categorias'){$('categoryCancel').click();loadCategories();}else{categoryGeneration++;categoryEditing=null;}},
  onReset:ownerDispatch.reset,
- ownerDispatchSnapshot:ownerDispatch.snapshot,
+ ownerDispatchHasUnsaved:ownerDispatch.hasUnsaved,
  hasPendingAssignment:()=>[...document.querySelectorAll('.ts-assign-select')].some(select=>
   select.value!==(admin.rows.find(row=>String(row.id)===select.dataset.booking)?.driver_id||''))
 });

@@ -1,9 +1,7 @@
-.driver-brand-mark { display: none; }
-body.driver-account .top .brand-logo { display: none; }
-body.driver-account .top .driver-brand-mark {
+.app .top .driver-brand-mark {
   display: block;
-  width: 32px;
-  height: 32px;
+  width: 29px;
+  height: 29px;
   grid-column: 1;
   grid-row: 1 / 3;
   align-self: center;

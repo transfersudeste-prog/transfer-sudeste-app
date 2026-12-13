@@ -1,4 +1,6 @@
-const SESSION_KEY = 'ts-supabase-session';
+const SESSION_KEY = globalThis.document?.documentElement.dataset.installation === 'driver'
+  ? 'ts-supabase-session-driver' : 'ts-supabase-session';
+export const sessionStorageKey = SESSION_KEY;
 const REFRESH_MARGIN_SECONDS = 60;
 
 export function readStoredSession() {
